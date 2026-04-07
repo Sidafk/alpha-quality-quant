@@ -1,0 +1,141 @@
+import pandas as pd
+import numpy as np
+import yfinance as yf
+import json
+import os
+import warnings
+from datetime import datetime, timedelta
+
+warnings.filterwarnings('ignore')
+
+# ==========================================
+# CONFIGURATION
+# ==========================================
+PORTFOLIO_FILE = "portfolio.json"
+SCAN_RESULTS = "scan_results_v8.csv"
+BENCHMARK = "^NSEI"
+V8_TARGET_HOLDINGS = 2
+HEALTH_THRESHOLD_SHARPE = 0.5  # Below this, Alpha is decaying
+MAX_CONCENTRATION_PCT = 0.6    # 60% max per stock
+
+def get_live_data(tickers):
+    try:
+        data = yf.download(tickers + [BENCHMARK], period="60d", interval="1d", progress=False)['Close']
+        return data.ffill()
+    except:
+        return None
+
+def calculate_rolling_metrics(prices):
+    """Calculates 60-day Sharpe for the strategy vs benchmark"""
+    returns = prices.pct_change().dropna()
+    # Strategy proxy: Assume equal weight of top picks (simplified for monitor)
+    strat_ret = returns.mean(axis=1) 
+    bench_ret = returns[BENCHMARK]
+    
+    excess_ret = strat_ret - (0.07 / 252) # 7% risk-free rate approx
+    sharpe = (excess_ret.mean() / excess_ret.std()) * np.sqrt(252) if len(excess_ret) > 0 else 0
+    
+    # Bench Sharpe
+    b_excess = bench_ret - (0.07 / 252)
+    b_sharpe = (b_excess.mean() / b_excess.std()) * np.sqrt(252) if len(b_excess) > 0 else 0
+    
+    return round(sharpe, 2), round(b_sharpe, 2)
+
+def main():
+    print("="*60)
+    print(f"   ALPHA QUALITY V8: STRATEGY HEALTH MONITOR   ")
+    print(f"   {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    print("="*60)
+
+    # 1. Load Live Portfolio
+    if not os.path.exists(PORTFOLIO_FILE):
+        print("[!] No portfolio.json found. Please run manager.py first.")
+        return
+        
+    with open(PORTFOLIO_FILE, 'r') as f:
+        pfs = json.load(f)
+    
+    # We'll monitor v5_robust as the closest proxy for V8 for now, 
+    # or look for a 'v8' key if you've added it.
+    strat_key = "v5_robust" if "v5_robust" in pfs else list(pfs.keys())[0]
+    live_holdings = pfs[strat_key].get("holdings", {})
+    cash = pfs[strat_key].get("cash", 0)
+    
+    # 2. Load Theoretical Targets (From latest Scan)
+    if not os.path.exists(SCAN_RESULTS):
+        print("[!] No scan_results_v8.csv found. Run scanner_v8_final.py first.")
+        theoretical_picks = []
+    else:
+        scan_df = pd.read_csv(SCAN_RESULTS)
+        theoretical_picks = scan_df['Symbol'].head(V8_TARGET_HOLDINGS).tolist()
+
+    # 3. Analyze Drift
+    current_symbols = list(live_holdings.keys())
+    drift_stocks = [s for s in current_symbols if s not in theoretical_picks]
+    missing_stocks = [s for s in theoretical_picks if s not in current_symbols]
+
+    # 4. Market Data & Performance Decay
+    all_tickers = list(set(current_symbols + theoretical_picks))
+    prices = get_live_data(all_tickers)
+    
+    sharpe, b_sharpe = (0, 0)
+    if prices is not None:
+        sharpe, b_sharpe = calculate_rolling_metrics(prices)
+
+    # 5. Risk Assessment (Concentration)
+    total_val = cash
+    stock_values = {}
+    for s, data in live_holdings.items():
+        ltp = prices[s].iloc[-1] if prices is not None and s in prices else data['price']
+        val = data['qty'] * ltp
+        stock_values[s] = val
+        total_val += val
+    
+    alerts = []
+    if total_val > 0:
+        for s, val in stock_values.items():
+            pct = val / total_val
+            if pct > MAX_CONCENTRATION_PCT:
+                alerts.append(f"CONCENTRATION RISK: {s} is {pct*100:.1f}% of portfolio!")
+
+    if sharpe < HEALTH_THRESHOLD_SHARPE:
+        alerts.append(f"ALPHA DECAY: Rolling Sharpe ({sharpe}) is below threshold ({HEALTH_THRESHOLD_SHARPE})")
+    
+    if drift_stocks:
+        alerts.append(f"DRIFT: Holding {len(drift_stocks)} stocks not in Top 2 list.")
+
+    # 6. Final Health Score
+    health_score = 100
+    health_score -= len(drift_stocks) * 15
+    health_score -= len(missing_stocks) * 10
+    if sharpe < b_sharpe: health_score -= 20
+    if any("CONCENTRATION" in a for a in alerts): health_score -= 30
+    health_score = max(0, health_score)
+
+    # 7. Output Dashboard
+    print(f"\n[1] PORTFOLIO DRIFT ANALYSIS")
+    print(f"    Current Holdings: {', '.join(current_symbols) if current_symbols else 'CASH'}")
+    print(f"    Theoretical V8:   {', '.join(theoretical_picks)}")
+    if drift_stocks:   print(f"    [!] Sell Needed:  {', '.join(drift_stocks)}")
+    if missing_stocks: print(f"    [!] Buy Needed:   {', '.join(missing_stocks)}")
+
+    print(f"\n[2] PERFORMANCE TRACKER (Rolling 60d)")
+    print(f"    Strategy Sharpe:  {sharpe} {'[OK]' if sharpe >= HEALTH_THRESHOLD_SHARPE else '[WEAK]'}")
+    print(f"    Benchmark Sharpe: {b_sharpe}")
+    print(f"    Alpha vs Bench:   {round(sharpe - b_sharpe, 2)}")
+
+    print(f"\n[3] RISK & ALERTS")
+    if not alerts:
+        print("    [SAFE] No critical risks detected.")
+    else:
+        for a in alerts:
+            print(f"    [!] {a}")
+
+    print(f"\n" + "="*40)
+    color = "\033[92m" if health_score > 70 else "\033[93m" if health_score > 40 else "\033[91m"
+    reset = "\033[0m"
+    print(f"    FINAL STRATEGY HEALTH: {color}{health_score}/100{reset}")
+    print("="*40)
+
+if __name__ == "__main__":
+    main()
