@@ -50,6 +50,13 @@ def test_training_labels_end_before_the_test_year():
     assert set(trade.tolist()) <= set(days.tolist())
 
 
+def test_training_starts_where_it_is_told_to():
+    d = fake_data(T=1500)
+    for since in ("2011-02-01", "2012-06-01"):
+        _, days, train, _, _ = learn.schedule(d, range(2014, 2016), 21, since)
+        assert int(days[train[0]].min()) == d.day(since) and int(days[train[1]].min()) == d.day(since)
+
+
 @pytest.mark.parametrize("model", ["ridge", "mlp", "transformer"])
 def test_models_find_a_planted_signal_and_nothing_in_noise(model):
     g = torch.Generator().manual_seed(1)
@@ -63,3 +70,11 @@ def test_models_find_a_planted_signal_and_nothing_in_noise(model):
         p = learn.walk_forward((X, learn.ranks(target, mask), mask), train, model, "cpu", epochs=12)[0]
         found[name] = float(learn.ic(p, learn.ranks(target, mask), mask)[70:].mean())
     assert found["signal"] > 0.4 and abs(found["noise"]) < 0.1
+
+
+def test_kept_networks_give_the_same_rankings_again():
+    d, nets = fake_data(T=900, N=40), []
+    a = learn.yearly_rankings(d, "transformer", range(2012, 2014), 21, nets=nets)
+    b = learn.yearly_rankings(d, "transformer", range(2012, 2014), 21, nets=nets)
+    assert len(nets) == 1 and a[0] == b[0] and torch.equal(a[2], b[2])
+    assert (a[1] == b[1]).float().mean() > 0.99            # rounding may swap a near-tie

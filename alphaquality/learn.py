@@ -103,8 +103,9 @@ def ic(p, y, mask):
     return (p * y).sum(-1) / (p.pow(2).sum(-1) * y.pow(2).sum(-1)).sqrt().clamp(min=1e-9)
 
 
-def walk_forward(data, train, model, device, seed=0, batch=4, epochs=EPOCHS):
-    """Predictions (folds, K, S). `train` is (folds, K): the weekly dates each fold may learn from."""
+def walk_forward(data, train, model, device, seed=0, batch=4, epochs=EPOCHS, nets=False):
+    """Predictions (folds, K, S). `train` is (folds, K): the weekly dates each fold may learn from.
+    With `nets`, the trained networks as well."""
     X, y, mask = (z.to(device) for z in data[:3])
     folds, K = train.shape
     if model == "ridge":
@@ -126,7 +127,8 @@ def walk_forward(data, train, model, device, seed=0, batch=4, epochs=EPOCHS):
     fit, check = (z.repeat_interleave(SEEDS, 0).to(device) for z in (fit, check))
     net = Net(folds * SEEDS, X.shape[-1], model == "transformer").to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=LR, weight_decay=DECAY)
-    best, keep = torch.full((folds * SEEDS,), -9.0, device=device), None
+    best, kept = torch.full((folds * SEEDS,), -9.0, device=device), [w.detach().clone() for w in net.parameters()]
+    look = check.any(0).nonzero()[:, 0]
     for _ in range(epochs):
         for b in pool[torch.randperm(len(pool))].split(batch):
             b = b.to(device)
@@ -135,36 +137,62 @@ def walk_forward(data, train, model, device, seed=0, batch=4, epochs=EPOCHS):
             loss.backward()
             opt.step()
         with torch.no_grad():
-            p = torch.cat([net(X[b], mask[b]) for b in torch.arange(K, device=device).split(batch)], 1)
-            score = (ic(p, y, mask) * check).sum(1) / check.sum(1)
+            p = torch.cat([net(X[b], mask[b]) for b in look.split(batch)], 1)
+            score = (ic(p, y[look], mask[look]) * check[:, look]).sum(1) / check.sum(1)
             better = score > best
             best = torch.where(better, score, best)
-            keep = p if keep is None else torch.where(better[:, None, None], p, keep)
-    z = torch.stack([ranks(k, mask) for k in keep.view(folds, SEEDS, K, -1).unbind(1)], 1)
-    return z.mean(1).cpu()                                  # average the seeds' rankings
+            for w, k in zip(net.parameters(), kept):        # every network keeps the weights of its best epoch
+                k.copy_(torch.where(better.view(-1, *[1] * (w.dim() - 1)), w, k))
+    with torch.no_grad():
+        for w, k in zip(net.parameters(), kept):
+            w.copy_(k)
+        p = torch.cat([net(X[b], mask[b]) for b in torch.arange(K, device=device).split(batch)], 1)
+        z = torch.stack([ranks(k, mask) for k in p.view(folds, SEEDS, K, -1).unbind(1)], 1).mean(1).cpu()
+    return (z, net) if nets else z                          # the average of the seeds' rankings
 
 
-def schedule(d, years, step):
-    """Decision days, all dates needed, and which weekly dates each yearly refit may learn from."""
+@torch.no_grad()
+def predict(net, X, mask, fold, device, batch=32):
+    """Rankings (K, S) by networks trained earlier; `fold` says whose five networks judge each date."""
+    out = torch.zeros(mask.shape)
+    for f in fold.unique().tolist():
+        five = {k: w[f * SEEDS: (f + 1) * SEEDS] for k, w in net.named_parameters()}
+        for b in (fold == f).nonzero()[:, 0].split(batch):
+            seen = mask[b].to(device)
+            p = torch.func.functional_call(net, five, (X[b].to(device), seen))
+            out[b] = torch.stack([ranks(k, seen) for k in p]).mean(0).cpu()
+    return out
+
+
+def schedule(d, years, step, since="2011-02-01"):
+    """Decision days, all dates needed, and which weekly dates, from `since` on, each yearly refit may learn from."""
     starts = [d.day(f"{y}-01-01") - 1 for y in years]                  # last session before each test year
     end = int(np.searchsorted(d.dates, np.datetime64(f"{years[-1] + 1}-01-01"))) - 1
     trade = range(starts[0], end, step)
-    weekly = range(d.day("2011-02-01"), starts[-1] - HORIZON - 1, WEEK)
+    weekly = range(d.day(since), starts[-1] - HORIZON - 1, WEEK)
     days = torch.tensor(sorted({*trade, *weekly}))
     usable = torch.isin(days, torch.tensor(weekly))
     train = torch.stack([usable & (days + HORIZON + 1 < s) for s in starts])   # labels end before the test year
     return torch.tensor(trade), days, train, torch.tensor(starts), end
 
 
-def yearly_rankings(d, model, years, step):
-    """Refit once a year on the past only and rank the universe on every decision day."""
-    trade, days, train, starts, end = schedule(d, years, step)
-    data = dataset(d, days.tolist())
-    device = d.market.pre.device
-    pred = walk_forward(data, train, model, device)
-    row = torch.searchsorted(days, trade)
-    fold = torch.bucketize(trade, starts, right=True) - 1
-    p, y, mask, keep = pred[fold, row], data[1][row], data[2][row], data[3][row]
+def yearly_rankings(d, model, years, step, since="2011-02-01", nets=None):
+    """Refit once a year on the past only and rank the universe on every decision day.
+
+    Trained networks are put into the list `nets` when it is empty, and used as they are when it is not.
+    """
+    trade, days, train, starts, end = schedule(d, years, step, since)
+    device, fold = d.market.pre.device, torch.bucketize(trade, starts, right=True) - 1
+    if nets:
+        X, y, mask, keep, _ = dataset(d, trade.tolist())
+        p = predict(nets[0], X, mask, fold, device)
+    else:
+        data, row = dataset(d, days.tolist()), torch.searchsorted(days, trade)
+        pred = walk_forward(data, train, model, device, nets=nets is not None)
+        if nets is not None:
+            nets.append(pred[1])
+            pred = pred[0]
+        p, y, mask, keep = pred[fold, row], data[1][row], data[2][row], data[3][row]
     full = torch.full((len(trade), d.member.shape[1]), float("nan")).scatter(1, keep, torch.where(mask, p, float("nan")))
     order, count = ranking(full, torch.ones_like(full, dtype=torch.bool))
     seen = trade + HORIZON + 1 <= end                                  # dates whose outcome is known

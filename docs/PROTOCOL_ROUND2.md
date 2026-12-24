@@ -127,3 +127,34 @@ Velikov 2016).
 for the ten tries of round 2 and 35% for all 154 rule-based tries. The frozen design lands in the worse half in 1% and
 18% of the splits. Round 1 reported 70% for its 144 variants on 2011 to 2019; on 2011 to 2026 the same variants give 25%,
 so the lower figure comes from the longer sample and is not an improvement. Numbers: `results/round2_overfitting.json`.
+
+## The transformer on the exam years
+
+Written after the exam above and before the transformer was run on any of these years.
+
+**Question.** Round 1's transformer replaces its portfolio about ten times a year, the round 2 strategy about once. Is
+that worth the risk and the price?
+
+**What is run, once.** January 2000 to June 2011, with everything as in round 1: the same features, network, five random
+seeds and training settings, refitted every year on the past only; 20 holdings, sold below rank 60, every 5 sessions,
+Rs 1 crore. The weekly training dates start 13 months after the data do (December 1995), as in round 1, so the first refit
+also learns from four years. Few stocks were eligible at first: about 110 in December 1995, 435 in June 1996.
+
+**Is the churn worth it?** Judged against the round 2 strategy on the same days. All four must hold:
+
+1. risk: a higher Sharpe ratio after costs;
+2. risk: a worst fall that is no deeper;
+3. price: a higher return after costs and tax;
+4. price: a higher Sharpe ratio with double costs.
+
+The difference in return is called clear only if its t-statistic is above 2.
+
+**Is its edge proven?** The four criteria of the exam: Sharpe ratio above the market, four-factor alpha with t above 2,
+deflated Sharpe ratio above 0.95 (158 tries, of which the transformer is one), and p below 5% on 100 synthetic markets.
+The networks are not trained again on each of these, which would take days: the ones trained on the real past judge the
+synthetic markets.
+
+**What it can change.** Nothing in the round 2 strategy, which stays frozen, and nothing in the transformer. The round 2
+strategy already holds its portfolio on the first day, and the transformer pays to build one. Real costs before 2004
+were higher than today's, which counts against the strategy that trades more. The transformer was picked for its results
+on 2015 to 2019 and had been tested once before, on 2020 to 2026.
