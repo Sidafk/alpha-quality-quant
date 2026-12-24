@@ -13,6 +13,7 @@ import run
 from alphaquality import stats
 from alphaquality.costs import Costs
 from alphaquality.engine import simulate
+from alphaquality.ledger import Arrays, replay, taxed_once
 from alphaquality.prepare import best_device, load
 from alphaquality.signals import composite, ranking
 
@@ -100,6 +101,47 @@ def report(d, x, first, last, name, extra=None):
     return row
 
 
+def books(d, first, last, n=50, sell=100, every=CHECK, tranches=4):
+    """The orders of the frozen strategy in the form the ledger reads."""
+    out = []
+    for k in range(tranches):
+        days = [t - k * (every // tranches) for t in range(first + (every if k else 0), last + every, every)]
+        days = [first] + [t for t in days if first < t < last]
+        order, count = ranking(composite(d.market.ret, d.nifty, d.member, days), d.member[days])
+        out.append([(t, o[:min(int(c), sell + n)].tolist()) for t, o, c in zip(days, order[0].cpu(), count[0].cpu())])
+    return out
+
+
+def ledger(d, span=DESIGN, label="design"):
+    """Tax, concentration and account size, from the independent simulator."""
+    first, last = run.window(d, span)
+    m, b, out = Arrays(d.market), books(d, first, last), {}
+    spec = json.loads((run.OUT / "search.json").read_text())["chosen"]
+    t, o, c = run.rule_orders(d, spec, first, last)
+    old = [[(x, y[:min(int(z), 80)].tolist()) for x, y, z in zip(t, o.cpu(), c.cpu())]]
+    index, universe = np.array(d.bench[first + 1: last + 1]), run.equal_weight(d.market, d.member, first, last)[0].cpu().numpy()
+    year = lambda x: float(np.prod(1 + x) ** (252 / len(x)) - 1)
+    years = d.dates[first + 1: last + 1].astype("datetime64[Y]").astype(int) + 1970
+    for name, bk, n, sell in (("round 1", old, 20, 60), ("round 2", b, 50, 100)):
+        r = replay(m, d.dates, bk, last, n, sell)
+        after = replay(m, d.dates, bk, last, n, sell, tax=True)
+        best = sorted(r.gain.values(), reverse=True)
+        lead = {y: np.prod(1 + r.daily[years == y]) / np.prod(1 + universe[years == y]) for y in np.unique(years)}
+        rest = years != max(lead, key=lead.get)
+        won = [np.prod(1 + r.daily[years == y]) > np.prod(1 + index[years == y]) for y in np.unique(years)]
+        row = dict(cagr=year(r.daily), after_tax=year(after.daily), best5=sum(best[:5]) / sum(best), best10=sum(best[:10]) / sum(best),
+                   stocks=len(best), lead_without_best_year=year(r.daily[rest]) - year(universe[rest]), years_won=f"{sum(won)} of {len(won)}",
+                   days_held=float(np.median([x[2] - x[1] for x in r.trades])))
+        for cap in (1e5, 1e6, 1e8, 1e9, 1e10):
+            x = replay(m, d.dates, bk, last, n, sell, capital=cap)
+            row[f"cagr_{cap:.0e}"], row[f"fees_{cap:.0e}"] = year(x.daily), x.fees / (len(x.daily) / 252)
+        out[name] = row
+    out["market"] = dict(cagr=year(index), after_tax=taxed_once(index)); out["universe"] = dict(cagr=year(universe))
+    (run.OUT / f"round2_ledger_{label}.json").write_text(json.dumps(out, indent=1, default=float))
+    for k, v in out.items():
+        print(k, {a: (round(x, 3) if isinstance(x, float) else x) for a, x in v.items()})
+
+
 def design(d):
     first, last = run.window(d, DESIGN)
     rf, warm = np.array(d.rf[first + 1: last + 1]), first - 260
@@ -125,4 +167,4 @@ def design(d):
 
 if __name__ == "__main__":
     data = load(best_device())
-    {"design": design}[sys.argv[1]](data)
+    {"design": design, "ledger": ledger}[sys.argv[1]](data)

@@ -61,3 +61,14 @@ Five targets for the other weaknesses are reported next to them:
 
 The frozen round 1 strategy is run on the exam years as well, as a comparison. If the exam is failed,
 the README says so, and these years are used up too.
+
+## Log of the design work
+
+* **Four signals, 50 holdings, four parts:** four-factor alpha 3.7% a year (t = 2.5), against 4.8% (t = 1.5) for the
+  round 1 strategy. Return 20.3% a year against 25.6%, worst fall −32% against −40%.
+* **Overlays:** volatility scaling and the trend rule both lowered the Sharpe ratio, so neither may be used. Looking at
+  the trend at four different times, averaging twelve trend lengths, and a faster volatility estimate (Harvey et al.
+  2018) were tried as well, with the same outcome.
+* **Gold:** a fixed 25% in a gold fund, restored once a year, cut the worst fall to −25% and raised the Sharpe ratio
+  from 0.89 to 0.98. Gold is a separate asset, so criteria 1 to 4 are judged on the stock part alone, and the target
+  for falls on the whole portfolio. Research: Baur and Lucey (2010), Baur and McDermott (2010).
