@@ -11,7 +11,8 @@ from .data.panel import SUSPENDED_AFTER, Panel
 from .engine import Market
 
 WRITE_OFF = -0.30     # a holding that stops trading for good keeps 70% of its last price
-INDEX = {"nifty50": ("CNX Nifty", "Nifty 50"), "nifty500": ("CNX 500", "Nifty 500"),
+INDEX = {"nifty50": ("S&P CNX Nifty", "CNX Nifty", "Nifty 50"),        # NSE renamed them in 2013 and 2015
+         "nifty500": ("S&P CNX 500", "CNX 500", "Nifty 500"),
          "midcap150": ("Nifty Midcap 150", "NIFTY Midcap 150"),
          "momentum30": ("Nifty200 Momentum 30", "NIFTY200 Momentum 30")}
 
@@ -25,7 +26,11 @@ def best_device():
 
 
 def index_total_returns(dates):
-    """Daily total returns: price change plus the dividend yield NSE publishes with each index."""
+    """Daily total returns: price change plus the dividend yield NSE publishes with each index.
+
+    A session without an index file (NSE's archive has none for March to May 2012) gives NaN,
+    also for the session after it. `load` fills those days from another source.
+    """
     lookup = {n.lower(): k for k, names in INDEX.items() for n in names}
     level = {k: np.full(len(dates), np.nan) for k in INDEX}
     dy = {k: np.full(len(dates), np.nan) for k in INDEX}
@@ -42,7 +47,7 @@ def index_total_returns(dates):
                     dy[k][i] = float(r[12]) if len(r) > 12 and r[12].strip() not in ("", "-") else np.nan
     out = {}
     for k in INDEX:
-        p = pd.Series(level[k]).ffill()
+        p = pd.Series(level[k])
         out[k] = (p / p.shift(1) - 1 + pd.Series(dy[k]).ffill().shift(1).fillna(0) / 100 / 252).to_numpy()
     return out
 
@@ -82,17 +87,13 @@ def load(device="cpu", dtype=torch.float32):
     idx_ret = index_total_returns(p.dates)
     fac = factors(p.dates)
     market_iima = (fac["MF"] + fac["RF"]).to_numpy()
-    top = np.array(p.rank) <= 50                       # stand-in for the Nifty 50 before NSE's files begin
-    w = np.where(top, value, 0.0)
-    w = np.vstack([w[:1], w[:-1]])
-    proxy = (w * ret).sum(1) / np.maximum(w.sum(1), 1)
-    nifty = np.where(np.isfinite(idx_ret["nifty50"]), idx_ret["nifty50"], proxy)
-    bench = np.where(np.isfinite(idx_ret["nifty500"]), idx_ret["nifty500"], np.nan_to_num(market_iima))
+    # sessions without an index file, mostly before June 2012, use the IIMA market return
+    fill = lambda x: np.where(np.isfinite(x), x, np.nan_to_num(market_iima))
+    nifty, bench = fill(idx_ret["nifty50"]), fill(idx_ret["nifty500"])
 
     t = lambda x: torch.as_tensor(np.array(x), device=device)
     f = lambda x: torch.as_tensor(np.array(x), dtype=dtype, device=device)
     mkt = Market(f(pre)[None], f(post)[None], t(p.buy_ok), t(sell_ok), f(vol), f(adv))
     return SimpleNamespace(market=mkt, nifty=f(nifty)[None], rank=f(p.rank), member=t(p.member), traded=t(traded),
                            dates=p.dates, symbols=p.symbols, day=p.day, rf=fac["RF"].to_numpy(), factors=fac,
-                           bench=bench, index=idx_ret, value=value, gone=gone, proxy=proxy,
-                           nifty_known=np.isfinite(idx_ret["nifty50"]))
+                           bench=bench, index=idx_ret, value=value, gone=gone)

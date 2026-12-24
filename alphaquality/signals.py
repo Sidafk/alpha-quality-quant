@@ -4,6 +4,7 @@ All functions take returns shaped (..., T, N) and a market return (..., T), and
 give one row per requested day using data up to and including that day.
 """
 import torch
+import torch.nn.functional as F
 
 YEAR, MONTH = 252, 21
 V8_LOOKBACK, V8_SMOOTH, V8_GATE, V8_GATE_DAYS = 21, 48, -0.05, 10
@@ -41,10 +42,9 @@ def v8_score(ret, mkt, days, lookback=V8_LOOKBACK, smooth=V8_SMOOTH):
     days = torch.as_tensor(days)
     lo, hi = int(days.min()) - smooth + 1, int(days.max())
     raw, _ = regression_scores(ret, mkt, torch.arange(lo, hi + 1), lookback, chunk=128)
-    c = torch.cat([torch.zeros_like(raw[..., :1, :]), raw.double().cumsum(-2).to(raw.dtype)
-                   if raw.device.type == "cpu" else raw.cumsum(-2)], -2)
-    k = (days - lo + 1).to(ret.device)
-    return (c[..., k, :] - c[..., k - smooth, :]) / smooth
+    # a windowed mean, not a difference of running sums: one undefined day must not spoil later ones
+    mean = F.avg_pool2d(raw.unsqueeze(-3), (smooth, 1), stride=1).squeeze(-3)
+    return mean[..., (days - days.min()).to(ret.device), :]
 
 
 def compound(ret, days, length, skip=0):

@@ -14,3 +14,6 @@ alpha-quality-repo/scan_results*.csv
 alpha-quality-repo/liquid_universe.txt
 .venv/
 /data/
+
+# daily curves behind the charts; research/run.py recreates them
+/results/*.npz

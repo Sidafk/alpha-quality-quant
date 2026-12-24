@@ -44,3 +44,12 @@ def test_skip_leaves_out_the_latest_month(data):
 def test_ranking_puts_ineligible_last():
     order, count = ranking(torch.tensor([1.0, 3.0, float("nan"), 2.0]), torch.tensor([True, True, True, False]))
     assert order[:2].tolist() == [1, 0] and int(count) == 2
+
+
+def test_a_flat_stretch_in_the_index_only_affects_windows_that_contain_it():
+    g = torch.Generator().manual_seed(3)
+    ret, mkt = torch.randn(400, 5, generator=g) * 0.01, torch.randn(400, generator=g) * 0.01
+    broken = mkt.clone()
+    broken[100:140] = 0.0
+    days = [250, 300, 399]
+    torch.testing.assert_close(v8_score(ret, broken, days), v8_score(ret, mkt, days))

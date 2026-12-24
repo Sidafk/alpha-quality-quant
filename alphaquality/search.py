@@ -3,7 +3,7 @@ from itertools import product
 
 import torch
 
-from .costs import FREE, Costs
+from .costs import Costs
 from .engine import Market, simulate, volatility_scaled
 from .signals import MONTH, YEAR, compound, ranking, regression_scores, v8_score
 
@@ -39,14 +39,21 @@ def search(m, nifty, member, first, end, costs=Costs(), capital=1e7):
 
 
 def equal_weight(m, member, first, end, step=MONTH):
-    """Hold every stock in the universe, refreshed monthly, before costs."""
-    days = list(range(first, end, step))
-    k = int(member[days].sum(-1).max())
-    order, count = ranking(torch.zeros(member.shape[-1], device=member.device).expand(len(days), -1), member[days])
-    W = m.pre.shape[0]
-    order, count = (x[None, None].expand(W, 1, *x.shape) for x in (order, count))
-    daily, _, _ = simulate(m, order, count, days, end, [(0, k)], [k], FREE, depth=k)
-    return daily[:, 0]
+    """Hold every stock in the universe in equal parts, reset monthly, always fully invested, before costs.
+
+    Same timing as `simulate`: a reset decided at the close of day t happens at day t+1's average price.
+    """
+    ret, pos, curve = m.ret, None, []
+    for t in range(first, end, step):
+        weight = member[t].to(ret.dtype)
+        weight = weight / weight.sum().clamp(min=1)
+        value = 1.0 if pos is None else (pos * (1 + m.pre[:, t + 1])).sum(-1, keepdim=True)
+        pos = value * weight * (1 + m.post[:, t + 1])
+        growth = (1 + ret[:, t + 2: min(t + step, end) + 1]).cumprod(1)
+        curve.append(torch.cat([pos.sum(-1, keepdim=True), torch.einsum("wn,wdn->wd", pos, growth)], -1))
+        pos = pos * growth[:, -1] if growth.shape[1] else pos
+    level = torch.cat(curve, -1)
+    return level / torch.cat([torch.ones_like(level[:, :1]), level[:, :-1]], -1) - 1
 
 
 def sharpe(daily, rf=0.0):

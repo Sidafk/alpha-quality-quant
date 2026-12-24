@@ -182,5 +182,7 @@ def performance(r, rf, bench=None):
                max_dd=float((eq / np.maximum.accumulate(np.r_[1.0, eq])[1:] - 1).min()))
     if bench is not None:
         a = r - np.asarray(bench, float)
+        if not a.any():
+            return dict(out, ir=0.0, active_t=0.0)
         out.update(ir=a.mean() / a.std(ddof=1) * 252 ** 0.5, active_t=newey_west(a)[1][0])
     return out
