@@ -59,3 +59,46 @@ def ranking(score, eligible):
     ok = eligible & torch.isfinite(score)
     order = torch.where(ok, score, -torch.inf).argsort(dim=-1, descending=True, stable=True)
     return order, ok.sum(-1)
+
+
+def near_high(ret, days, length=YEAR):
+    """Log distance of the latest price from its highest close of the past year (George and Hwang 2004)."""
+    out = []
+    for t in days:
+        path = torch.log1p(ret[:, t - length + 1: t + 1].clamp(min=-0.99)).cumsum(1)
+        out.append(path[:, -1] - path.amax(1).clamp(min=0))      # 0 is the level the window starts from
+    return torch.stack(out, 1)
+
+
+def up_days(ret, days, length=YEAR - MONTH, skip=MONTH):
+    """Share of rising days minus share of falling days.
+
+    For a winner this is minus the information discreteness of Da, Gurun and Warachka (2014):
+    high when the gain came in many small steps, low when it came in a few jumps.
+    """
+    out = []
+    for t in days:
+        w = ret[:, t - skip - length + 1: t - skip + 1]
+        out.append((w > 0).to(ret.dtype).mean(1) - (w < 0).to(ret.dtype).mean(1))
+    return torch.stack(out, 1)
+
+
+def calm(ret, days, length=YEAR):
+    """Minus the volatility of the past year (Blitz and van Vliet 2007)."""
+    return torch.stack([-ret[:, t - length + 1: t + 1].std(1) for t in days], 1)
+
+
+def percentile(score, eligible):
+    """Rank of each eligible stock from 0 (worst) to 1 (best); others get NaN."""
+    ok = eligible & torch.isfinite(score)
+    place = torch.where(ok, score, -torch.inf).argsort(-1).argsort(-1).to(score.dtype)
+    n = ok.sum(-1, keepdim=True)
+    low = score.shape[-1] - n                                     # ineligible stocks sort first
+    return torch.where(ok, (place - low) / (n - 1).clamp(min=1), torch.nan)
+
+
+def composite(ret, mkt, member, days):
+    """Average rank of four published signals, equally weighted. Shape (W, K, N)."""
+    residual = regression_scores(ret, mkt, days, YEAR - MONTH, MONTH)[1]
+    parts = [residual, near_high(ret, days), up_days(ret, days), calm(ret, days)]
+    return torch.stack([percentile(p, member[days]) for p in parts]).mean(0)
