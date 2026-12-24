@@ -163,3 +163,9 @@ on 2015 to 2019 and had been tested once before, on 2020 to 2026.
 published 26.4%. The data had not changed. On one and the same machine, a T4 GPU, the code of round 1 and today's code give
 identical rankings after full training, so the gap is rounding on the laptop's GPU, which training amplifies. On the T4 the
 result is 26.5%. The networks for the exam years were trained on the T4, with the same inputs, random start and code.
+
+**Result.** Opened on 2026-12-25 on commit `16f1f61`, once. None of the four conditions for the churn holds: Sharpe ratio after costs
+0.26 against 0.74, worst fall −72.8% against −65.2%, return after costs and tax 8.6% against 18.3%, Sharpe ratio with
+double costs −0.07 against 0.64. The difference is −8.5% a year (t = −2.05). Of the criteria for its edge, the Sharpe ratio (market:
+0.39), the four-factor alpha (t = −0.91) and the deflated Sharpe ratio (0.36) fail. The synthetic markets were stopped after
+that, because they could not change the verdict. Numbers: `results/transformer_exam.json`.

@@ -57,6 +57,31 @@ with 0.5% brokerage on every trade the return is 25.6%. In the 2009 rebound the 
 94%. Volatility scaling and trend rules, the usual answers to crashes, did not pay for themselves on 2011 to 2026 and
 were left out.
 
+**Account size.** The backtest buys fractions of a share, which is not possible in India. With whole shares and the prices
+of the last four years, about 39 of the 50 stocks cost more than the money set aside for each in an account of Rs 1 lakh,
+8 in one of Rs 10 lakh and 2 in one of Rs 25 lakh. Treat Rs 25 lakh as the practical minimum, and the Rs 1 lakh row above
+as theory.
+
+## Would the transformer have been the better choice?
+
+The transformer from round 1 replaces its portfolio seven to ten times a year, the round 2 strategy about once. It was run
+once, settings unchanged, on January 2000 to June 2011, years it had never seen. Four conditions for calling its heavy
+trading worthwhile were set in advance. **It met none of them.**
+
+| January 2000 to June 2011 | Transformer | Round 2 strategy | Market |
+|---|---|---|---|
+| Return a year before costs | 28.2% | 24.5% | 13.9% |
+| **After costs** | **10.0%** | **21.3%** | |
+| After costs and tax | 8.6% | 18.3% | 12.9% |
+| After double costs | 0.8% | 18.7% | |
+| Sharpe after costs | 0.26 | 0.74 | 0.39 |
+| Worst fall | −73% | −65% | −69% |
+
+Its forecasts were good: before costs it was ahead, with a four-factor alpha of 11.9% a year (t = 3.1). But trading took
+about 18 points a year in a market that was still thin. With Rs 10 lakh instead of Rs 1 crore, where trades move prices less, it
+returned 18.7% against 23.0%. From 2020 to 2026, when trading was cheaper, it kept up: 21.2% against 19.5% after costs and tax
+(`results/transformer_2020_2026.json`).
+
 ## Round 1: the strategy tested on 2020 to 2026
 
 **Verdict of round 1: not proven.** From 2020 to 2026, years kept out of every design choice, the final 20-stock strategy returned 28.6% a year after costs,
