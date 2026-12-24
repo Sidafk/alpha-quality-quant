@@ -39,7 +39,7 @@ def _sharpe_from(s, q, n):
         return np.where(var > 0, mean / np.sqrt(var), np.nan)
 
 
-def pbo_cscv(returns, n_blocks=16, max_combos=None, seed=0):
+def pbo_cscv(returns, n_blocks=16, max_combos=None, seed=0, fixed=None):
     """PBO by CSCV with Sharpe ratio as the performance measure.
 
     The T rows are cut into n_blocks equal time blocks. For every way of
@@ -47,6 +47,9 @@ def pbo_cscv(returns, n_blocks=16, max_combos=None, seed=0):
     (OOS), the variant with the best IS Sharpe is "selected" and its OOS
     Sharpe rank among all variants is recorded. PBO is the share of splits in
     which the selected variant ranks at or below the OOS median.
+
+    With `fixed`, that column is held in every split instead of the best one: how
+    often does a strategy chosen for other reasons end up in the worse half?
 
     Returns a dict:
       pbo            probability of backtest overfitting
@@ -80,7 +83,7 @@ def pbo_cscv(returns, n_blocks=16, max_combos=None, seed=0):
         s_is, q_is, n_is = s[c].sum(0), q[c].sum(0), n[c].sum()
         sr_is = _sharpe_from(s_is, q_is, n_is)
         sr_oos = _sharpe_from(S_tot - s_is, Q_tot - q_is, N_tot - n_is)
-        best = int(np.nanargmax(sr_is))
+        best = int(np.nanargmax(sr_is)) if fixed is None else fixed
         # relative rank of the selected variant OOS, in (0, 1)
         rank = (sr_oos < sr_oos[best]).sum() + 0.5 * ((sr_oos == sr_oos[best]).sum() - 1) + 1
         w = rank / (N + 1)

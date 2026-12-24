@@ -45,6 +45,12 @@ fifth, and spreads its trades over four dates. On the years it was designed on, 
 | Large accounts | with Rs 100 crore, Sharpe above 0.48 | 0.43 | **missed** |
 | Small accounts | with Rs 1 lakh, flat fees below 1% a year | 1.8% | **missed** |
 
+**How likely is overfitting?** Cut 2011 to 2026 into 16 blocks and pick the best backtest of all 154 rule-based tries on
+any eight of them: on the other eight it lands in the worse half 35% of the time, where 50% would be a coin flip. The
+round 2 strategy was not picked that way; its signals and portfolio rules were written down before the first backtest.
+Held in every split, it lands in the worse half 18% of the time. On the unseen exam years its Sharpe ratio was 0.92,
+against 0.89 on the design years.
+
 **What this does not show.** Some of the papers behind the signals had already studied parts of 1997 to 2011, so these
 years were new to this project but not to finance. Prices before 2002 come from a thin market with higher real costs;
 with 0.5% brokerage on every trade the return is 25.6%. In the 2009 rebound the strategy gained 68% and the market

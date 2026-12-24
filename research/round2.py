@@ -4,6 +4,7 @@
     python research/round2.py ledger      # tax, concentration and account size on the same years
     python research/round2.py rehearse    # the exam code, tried out on years with known answers
     python research/round2.py exam        # January 1997 to June 2011: runs once
+    python research/round2.py overfit     # probability of backtest overfitting on the design years
 """
 import json
 import sys
@@ -21,12 +22,13 @@ from alphaquality.data.early import PANEL_EARLY, RAW_EARLY
 from alphaquality.engine import simulate
 from alphaquality.ledger import Arrays, replay, taxed_once
 from alphaquality.prepare import best_device, load
-from alphaquality.search import equal_weight, sharpe, synthetic_markets
+from alphaquality.search import equal_weight, search, sharpe, synthetic_markets
 from alphaquality.signals import composite, ranking
 
 DESIGN = ("2011-07-01", "2026-12-24")
 EXAM = ("1997-01-01", "2011-06-30")
 GOLD = 0.25
+FROZEN = "the same in four parts"      # the design that went to the exam
 SWITCH_COST = 0.0035      # one-way cost of selling or rebuying the whole portfolio
 CHECK = 20                # sessions between looks at the overlay, and between rebalances of one tranche
 
@@ -171,23 +173,52 @@ def ledger(d, span=DESIGN, label="design"):
     return out
 
 
-def design(d):
-    first, last = run.window(d, DESIGN)
-    rf, warm = np.array(d.rf[first + 1: last + 1]), first - 260
-    index = np.array(d.bench[warm + 1: last + 1])
-    spec = json.loads((run.OUT / "search.json").read_text())["chosen"]
-    rows = [report(d, run.trade(d, *run.rule_orders(d, spec, first, last), last, spec)[0], first, last, "round 1 strategy")]
+def tries(d, first, last):
+    """The ten variants of round 2 in the order they were tried: {name: (daily returns, details)}."""
+    rf, index = np.array(d.rf[first + 1: last + 1]), np.array(d.bench[first - 259: last + 1])
+    out = {}
     for name, kw in (("four signals, 20 stocks", dict(n=20, sell=60, every=5, tranches=1)),
                      ("four signals, 50 stocks, 10/20 band", dict(n=50, sell=100, every=5, tranches=1)),
-                     ("the same in four parts", dict())):
-        x, e = blend(d, first, last, **kw)
-        rows.append(report(d, x, first, last, name, e))
+                     (FROZEN, dict())):
+        out[name] = blend(d, first, last, **kw)
+    x = out[FROZEN][0]
     for kind, parts in (("volatility", 1), ("trend", 1), ("volatility and trend", 1), ("trend, in four parts", 4),
                         ("average trend, in four parts", 4), ("fast volatility, in four parts", 4)):
         y, e = exposure(x, index, rf, kind, parts=parts)
-        rows.append(report(d, y, first, last, f"plus {kind}", dict(invested=float(e.mean()), switches=float(np.abs(np.diff(e)).sum()))))
+        out[f"plus {kind}"] = y, dict(invested=float(e.mean()), switches=float(np.abs(np.diff(e)).sum()))
+    out["plus 25% gold"] = mix(x, gold_returns(d, first, last), GOLD), {}
+    return out
+
+
+def overfit(d):
+    """Probability of backtest overfitting (Bailey et al. 2017): cut the design years into 16 blocks, pick the best
+    backtest on every possible half, and count how often it lands in the worse half on the other eight blocks."""
+    first, last = run.window(d, DESIGN)
+    rf = np.array(d.rf[first + 1: last + 1])[:, None]
+    mine = {k: v[0] for k, v in tries(d, first, last).items()}
+    for r in json.loads((run.OUT / "round2_log.json").read_text()):       # the same results as when they were logged
+        assert r["name"] not in mine or abs(stats.performance(mine[r["name"]], rf[:, 0])["sharpe"] - r["sharpe"]) < 1e-6, r["name"]
+    ten = np.column_stack(list(mine.values())) - rf
+    everything = np.column_stack([search(d.market, d.nifty, d.member, first, last)[0].cpu().numpy().T - rf, ten])
+    k, out = list(mine).index(FROZEN), {}
+    for name, m, column in (("the 144 tries of round 1", everything[:, :144], None), ("the ten tries of round 2", ten, k),
+                            ("all 154 rule-based tries of both rounds", everything, 144 + k)):
+        best = stats.pbo_cscv(m)
+        out[name] = dict(pbo=best["pbo"], splits=best["n_splits"], variants=best["n_strategies"])
+        if column is not None:
+            held = stats.pbo_cscv(m, fixed=column)
+            out[name].update(frozen_in_worse_half=held["pbo"], frozen_loses_money=held["prob_oos_loss"])
+        print(name, {a: round(b, 3) for a, b in out[name].items()})
+    run.save("round2_overfitting", out)
+
+
+def design(d):
+    first, last = run.window(d, DESIGN)
+    spec = json.loads((run.OUT / "search.json").read_text())["chosen"]
+    rows = [report(d, run.trade(d, *run.rule_orders(d, spec, first, last), last, spec)[0], first, last, "round 1 strategy")]
+    every = tries(d, first, last)
+    rows += [report(d, x, first, last, name, e) for name, (x, e) in every.items()]
     gold, market = gold_returns(d, first, last), np.array(d.bench[first + 1: last + 1])
-    rows.append(report(d, mix(x, gold, 0.25), first, last, "plus 25% gold"))
     rows.append(report(d, market, first, last, "Nifty 500"))
     rows.append(report(d, mix(market, gold, 0.25), first, last, "Nifty 500 plus 25% gold"))
     rows.append(report(d, gold, first, last, "gold alone"))
@@ -261,7 +292,7 @@ def exam():
 
 if __name__ == "__main__":
     stage = sys.argv[1]
-    if stage in ("design", "ledger"):
-        {"design": design, "ledger": ledger}[stage](load(best_device()))
+    if stage in ("design", "ledger", "overfit"):
+        {"design": design, "ledger": ledger, "overfit": overfit}[stage](load(best_device()))
     else:
         {"rehearse": rehearse, "exam": exam}[stage]()

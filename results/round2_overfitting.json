@@ -1,0 +1,21 @@
+{
+ "the 144 tries of round 1": {
+  "pbo": 0.255011655011655,
+  "splits": 12870,
+  "variants": 144
+ },
+ "the ten tries of round 2": {
+  "pbo": 0.2219114219114219,
+  "splits": 12870,
+  "variants": 10,
+  "frozen_in_worse_half": 0.010955710955710955,
+  "frozen_loses_money": 0.001320901320901321
+ },
+ "all 154 rule-based tries of both rounds": {
+  "pbo": 0.3475524475524476,
+  "splits": 12870,
+  "variants": 154,
+  "frozen_in_worse_half": 0.17762237762237762,
+  "frozen_loses_money": 0.001320901320901321
+ }
+}

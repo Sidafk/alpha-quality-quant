@@ -122,3 +122,8 @@ flat fees with Rs 1 lakh (1.8%, needed 1%). Numbers: `results/round2_exam.json` 
 **Correction to the table of weaknesses.** Israel and Moskowitz (working paper, 2011) find that turnover is a poor guide
 to tax: momentum trades far more than value and is taxed no more. The case for trading less rests on costs (Novy-Marx and
 Velikov 2016).
+
+**Probability of backtest overfitting** (Bailey et al. 2017), computed after the exam and on the design years only: 22%
+for the ten tries of round 2 and 35% for all 154 rule-based tries. The frozen design lands in the worse half in 1% and
+18% of the splits. Round 1 reported 70% for its 144 variants on 2011 to 2019; on 2011 to 2026 the same variants give 25%,
+so the lower figure comes from the longer sample and is not an improvement. Numbers: `results/round2_overfitting.json`.
