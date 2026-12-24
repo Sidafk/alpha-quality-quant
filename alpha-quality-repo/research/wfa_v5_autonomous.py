@@ -186,7 +186,7 @@ if __name__ == "__main__":
     eq_wfa, params = run_autonomous_wfa(p)
     
     # Final Metrics
-    ret_total = (eq_wfa[-1] / eq_wfa[0]) - 1
+    ret_total = (eq_wfa.iloc[-1] / eq_wfa.iloc[0]) - 1
     cagr = ((1 + ret_total) ** (252 / len(eq_wfa))) - 1
     
     print("\n" + "="*40)

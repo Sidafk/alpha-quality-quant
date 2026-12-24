@@ -248,7 +248,7 @@ def main():
     data = yf.download(tickers, start="2009-01-01", end="2025-01-01", interval="1d", auto_adjust=True, progress=False)
     if 'Close' in data.columns: prices = data['Close']
     else: prices = data
-    prices = prices.dropna(axis=1, how='all').fillna(method='ffill')
+    prices = prices.dropna(axis=1, how='all').ffill()
     
     raw_scores = calculate_daily_alpha_scores(prices, prices[BENCHMARK])
     
