@@ -61,7 +61,7 @@ def judge(d, years, since, begin, name, worlds):
     """The transformer next to the round 2 strategy: same days, same costs, same taxes."""
     spec, t0 = json.loads((run.OUT / "search.json").read_text())["chosen"], time.time()
     kept = run.ROOT / "data" / f"{name}_networks.pt"       # training takes long: a crash later on must not repeat it
-    nets = [torch.load(kept, weights_only=False)] if kept.exists() else []
+    nets = [torch.load(kept, map_location=d.market.pre.device, weights_only=False)] if kept.exists() else []
     days, order, count, end, ic = free(yearly_rankings(d, "transformer", years, spec["step"], since, nets))
     torch.save(nets[0], kept)
     print(f"{len(years)} yearly refits of {SEEDS} networks: {time.time() - t0:.0f}s on {d.market.pre.device}", flush=True)
