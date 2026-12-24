@@ -135,7 +135,7 @@ def walk_forward(data, train, model, device, seed=0, batch=4, epochs=EPOCHS):
             loss.backward()
             opt.step()
         with torch.no_grad():
-            p = torch.cat([net(X[b], mask[b]) for b in torch.arange(K, device=device).split(16)], 1)
+            p = torch.cat([net(X[b], mask[b]) for b in torch.arange(K, device=device).split(batch)], 1)
             score = (ic(p, y, mask) * check).sum(1) / check.sum(1)
             better = score > best
             best = torch.where(better, score, best)

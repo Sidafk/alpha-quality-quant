@@ -101,6 +101,39 @@ For the strategy to be called supported, all four must hold on the holdout:
 
 If any of these fails, the README says so in its first paragraph.
 
+## How the holdout is read
+
+Added on 25 December 2026, before the holdout was opened for any new strategy.
+
+* The Stage 2 winner runs as one continuous portfolio from July 2011; its results
+  from January 2020 are the holdout results. The Stage 3 winner starts on the last
+  session of 2019.
+* Criterion 1 uses daily returns in excess of the risk-free rate, after all costs.
+* Criterion 2 uses daily returns and the IIM Ahmedabad factors, which end on
+  30 September 2026.
+* Criterion 3 compares the information ratio against the equal-weight universe in
+  the holdout with the same figure for the winner of each synthetic market.
+* Criterion 4 counts 148 tries: 144 variants, three learned models and V8. The
+  spread of Sharpe ratios between tries is taken from the design sample.
+* The four criteria are judged for the rule-based strategy. The learned model is
+  reported next to it; it cannot be called supported, because the audit covers the
+  Stage 2 search only.
+
+`research/run.py holdout` runs once, on committed code, and records the commit.
+
 ## Deviations
 
-None so far.
+1. **Data errors were fixed after Stages 1 and 2 had been run.** A review of the
+   most extreme days in the universe showed special dividends, rights issues,
+   spin-offs and postponed ex-dates handled wrongly, and NSE's index archive turned
+   out to have no files for March to May 2012. All stages were run again. The chosen
+   signal (residual momentum) and the 20 holdings did not change; the band went from
+   2x to 3x and rebalancing from 21 to 5 sessions. The errors were found by looking
+   at individual stock-days, not at strategy results.
+2. **V8 was seen on the holdout years early.** Stage 1 printed its results, and
+   those of the benchmarks, for all years before Stage 3 was written. V8 has no free
+   choices. Nothing was computed for the new strategies.
+3. **Stage 3 learns from weekly dates** whatever the rebalancing interval. Monthly
+   dates alone would leave about 50 training dates in the first fold.
+4. **Trimming.** A holding above 1.5 times its equal share is cut by a third of the
+   excess. The original text did not mention this.

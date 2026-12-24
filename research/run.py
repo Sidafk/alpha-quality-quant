@@ -103,7 +103,8 @@ def stage2(d):
     pbo = stats.pbo_cscv(x.T - d.rf[first + 1:end + 1, None])
     pbo = pbo["pbo"] if isinstance(pbo, dict) else getattr(pbo, "pbo", pbo[0] if isinstance(pbo, tuple) else pbo)
     print(f"  probability of backtest overfitting {float(pbo):.2f}")
-    np.savez_compressed(OUT / "search_design.npz", daily=x.astype(np.float32))
+    np.savez_compressed(OUT / "search_design.npz", daily=x.astype(np.float32), universe=ew, dates=d.dates[first + 1:end + 1],
+                        nifty500=d.bench[first + 1:end + 1])
     save("search", dict(chosen=SPECS[best], index=best, sharpe=sr.tolist(), plateau=smooth.tolist(), specs=SPECS, rows=rows, pbo=float(pbo)))
 
 
