@@ -20,4 +20,6 @@ Results and caveats (including survivorship bias) are in the main README, sectio
 ## 3. Files in this Directory
 *   `backtest_v8.py`: Runs the engine. Prints a table of variants and the walk-forward, and saves a chart to `research/output/`.
 *   `engine.py`: The simulation engine.
+*   `overfitting.py`: Probability of Backtest Overfitting (CSCV) and the Deflated Sharpe Ratio.
+*   `robustness_v8.py`: Runs 180 variants under both fee models, PBO, Deflated Sharpe, a random-pick control and returns by year.
 *   `wfa_v5_autonomous.py`, `backtest_v5_reality_check.py`, `backtest_grand_championship.py`: **Legacy.** Each tests different rules from V8 and has its own copy of the scoring maths. Kept for history; do not quote their numbers for V8.

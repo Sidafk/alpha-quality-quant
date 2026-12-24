@@ -66,6 +66,39 @@ contract notes. Neither includes short-term capital gains tax.
   its score about 1,000 times a typical one. Those days could not be bought. Ignoring locks
   adds about 4 points of CAGR.
 
+### Overfitting and robustness checks
+From `python research/robustness_v8.py` (2015-01-01 to 2026-12-23). The run treats V8 as one of
+**180 variants**: lookback 10/21/42 × smoothing 12/24/48/60/90 × top 1/2/3 × momentum gate on/off
+× 200-day market filter on/off, each tested under both fee models.
+
+| Check | Original fees, T+1 | Lower-fee estimate, T+0 |
+|---|---|---|
+| V8's rank among 180 variants (by Sharpe) | 56th | 29th |
+| **Probability of Backtest Overfitting** (CSCV, 12,870 splits) | 0.30 | 0.39 |
+| Best in-sample variant loses money out of sample | 14% of splits | 13% of splits |
+| Deflated Sharpe Ratio of V8 (≥ 0.95 = significant) | 0.22 | 0.77 |
+| Variants that beat the equal-weight universe (positive information ratio) | 10 of 180 | 44 of 180 |
+| Deflated information ratio vs the universe, V8 / best variant | 0.00 / 0.11 | 0.04 / 0.46 |
+| Random 2-stock picks, same gate and turnover: median CAGR | −5.1% | −1.6% |
+| V8 Sharpe beats this share of random runs | 99% | 99% |
+
+Equal-weight buy-and-hold of the same 100 stocks (no costs): **20.2% CAGR, Sharpe 1.11**.
+
+**What this means**
+* **The score does carry information.** V8 beats 99% of random portfolios that share its gate,
+  fees and turnover.
+* **It does not beat simply holding the same stocks.** The biased universe alone returns 20.2%
+  with Sharpe 1.11. Against that benchmark, no variant's edge survives the Deflated Sharpe test
+  (best 0.46, needs 0.95).
+* **The chosen parameters look fitted.** V8 (lookback 21, smoothing 48) is an isolated peak.
+  Under the original fees its neighbours earn −5.3% (smoothing 24), 0.3% (60), −0.6% (lookback 10)
+  and 1.7% (42), against V8's 8.5%. A PBO of 0.30–0.39 means a 30–40% chance that the variant
+  that looks best in-sample does worse than the median variant out of sample.
+* **The momentum gate costs more than it saves.** It roughly quadruples turnover for random
+  picks (35 → 145 trades a year). The best variants are the ones without it.
+* **These checks understate overfitting.** The 48-day window was picked earlier on this same
+  history, and the grid cannot count trials made before it.
+
 ### About the earlier 15.8% figure
 Earlier versions of this README quoted a 15.8% out-of-sample CAGR from
 `research/wfa_v5_autonomous.py`. That script does reproduce it (15.7% on the same data), but it
@@ -82,6 +115,7 @@ universe. On the V8 rules as traded the figure is the one in the table above.
 *   **`src/manager.py`**: Paper portfolio. Account `v8_final` (menu 8) trades the V8 scan and skips stocks that failed the gate.
 *   **`src/update_universe.py`**: Liquidity filter (>₹10 Cr average daily turnover). Reads `master_universe.txt` and writes `liquid_universe.txt`, which the scanners use when it exists.
 *   **`research/engine.py`, `research/backtest_v8.py`**: The backtest above.
+*   **`research/overfitting.py`, `research/robustness_v8.py`**: PBO (CSCV), Deflated Sharpe Ratio and the robustness checks.
 *   **`monitoring/`**: Health monitor (drift from the scan, concentration, 60-day Sharpe of current holdings) and a P&L dashboard.
 *   **`quant_cli.py`**: Menu for the daily workflow.
 *   Scanners v1–v6 and the other `research/` scripts are earlier versions, kept for history.
@@ -92,8 +126,9 @@ universe. On the V8 rules as traded the figure is the one in the table above.
 pip install -r requirements.txt
 python quant_cli.py                    # daily workflow menu
 python research/backtest_v8.py         # reproduce the results table (downloads prices once)
+python research/robustness_v8.py       # grid, PBO, Deflated Sharpe, random control (~10 min)
 python -m pytest tests                 # run the tests
 ```
 
 ## 5. Disclaimer
-This project is for **educational and research purposes only**. It is not investment advice. The backtests above are survivorship-biased and do not show an edge over the midcap index after costs. Past performance does not guarantee future returns.
+This project is for **educational and research purposes only**. It is not investment advice. The backtests above are survivorship-biased and do not show an edge over the midcap index, or over holding the same stocks, after costs. Past performance does not guarantee future returns.
