@@ -17,19 +17,22 @@ def compare(close, tolerance=0.01):
     """close: Yahoo adjusted closes, columns like 'TICKER.NS'. One row per stock."""
     p = Panel()
     where = {s: j for j, s in enumerate(p.symbols)}
+    dates = pd.DatetimeIndex(p.dates)
     rows = []
     for c in close.columns:
         j = where.get(str(c).replace(".NS", ""))
         y = close[c].dropna()
         if j is None or len(y) < 300:
             continue
-        yahoo = y.pct_change().reindex(pd.DatetimeIndex(p.dates))
-        ours = np.where(p.traded[:, j], p.ret[:, j], np.nan)
-        ok = np.isfinite(yahoo.to_numpy()) & np.isfinite(ours) & (p.dates >= np.datetime64("2010-02-01"))
-        a, b = yahoo.to_numpy()[ok], ours[ok]
-        off = np.abs(a - b) > tolerance
-        rows.append(dict(stock=p.symbols[j], days=len(a), corr=np.corrcoef(a, b)[0, 1], off=int(off.sum()),
-                         worst=float(np.abs(a - b).max()), when=str(p.dates[ok][np.abs(a - b).argmax()])))
+        # Yahoo lacks the weekend sessions, so both sides are measured between shared dates
+        level = pd.Series(np.log1p(np.asarray(p.ret[:, j], float)).cumsum(), index=dates)
+        shared = y.index.intersection(dates[np.asarray(p.traded[:, j])])
+        shared = shared[shared >= "2010-02-01"]
+        a = y.reindex(shared).pct_change().to_numpy()[1:]
+        b = np.expm1(level.reindex(shared).diff().to_numpy()[1:])
+        gap = np.abs(a - b)
+        rows.append(dict(stock=p.symbols[j], days=len(a), corr=np.corrcoef(a, b)[0, 1], off=int((gap > tolerance).sum()),
+                         worst=float(gap.max()), when=str(shared[1:][gap.argmax()])[:10]))
     return pd.DataFrame(rows)
 
 

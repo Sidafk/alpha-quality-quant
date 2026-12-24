@@ -1,8 +1,8 @@
-"""Turn NSE's free-text corporate-action notices into price-adjustment factors.
+"""Read NSE's free-text corporate-action notices.
 
 NSE's PREVCLOSE is not adjusted: on a 1:1 bonus the raw price simply halves.
-Left alone, that looks like a crash to any momentum signal, so every split,
-bonus and rights issue has to be undone, and dividends added back.
+Left alone, that looks like a crash to any momentum signal, so every split and
+bonus has to be undone and every dividend added back.
 
 `parse` reads one notice, for example "BONUS 1:1/DIV-RS 29" or
 "FV SPLT FRM RS 10 TO RS 2", and returns the pieces that change the price.
@@ -11,71 +11,47 @@ import re
 from dataclasses import dataclass
 
 NUM = r"(\d+(?:\.\d+)?|\.\d+)"
-RUPEES = r"(?:RS|RE|INR|₹)\s*\.?\s*"
 
-_BONUS = re.compile(r"BONUS[^0-9/]*" + NUM + r"\s*:\s*" + NUM)
+_BONUS = re.compile(r"BON(?!D)(?:US)?[^0-9/]*" + NUM + r"\s*:\s*" + NUM)
+_NOT_SHARES = re.compile(r"BON(?:US)?[^/]*(?:DEB|NCRPS|PREF)")   # bonus debentures or preference shares
 _SPLIT = re.compile(
-    r"(?:SPL|SUB[\s-]*DIV|CONSOL|F\.?V\.?)[^/]*?" + RUPEES + NUM + r"[^/]*?TO\s*" + RUPEES + NUM
+    r"(?:SPL|SUB[\s-]*DIV|CONSOL)[^/0-9]*" + NUM + r"[^/0-9]*TO\s*(?:RS|RE)?\s*\.?\s*" + NUM
 )
-_RIGHTS = re.compile(r"R(?:IGHTS?|GHTS|HTS)[^0-9]*" + NUM + r"\s*:\s*" + NUM + r"(.*)")
-_PREMIUM = re.compile(r"(?:@|PREM[A-Z]*|PRM)[^0-9.]*" + NUM)
-_DEMERGER = re.compile(r"DEMERG|SPIN|SCHEME|ARRANGEMENT|HIVE")
-_DIV_PCT = re.compile(NUM + r"\s*%")
-_DIV_RS = re.compile(RUPEES + NUM)
-_DIV_WORD = re.compile(r"DIV|DVD")
+_RIGHTS = re.compile(r"R(?:IGHT|GHT|HT|H)S?[^0-9/]*\d+\s*:\s*\d+")
+_SPIN_OFF = re.compile(r"DE-?MERG|\bSCH(?:EME|M)?\b|ARRANG|SPIN|HIVE|REDUC|RED(?:N|TN|CTN)\b")
+_RUPEES = re.compile(r"(RS|(?<!A)RE|INR|₹)(\.?)\s*" + NUM)   # (?<!A) skips "SHARE"
 
 
 @dataclass(frozen=True)
 class Action:
     ratio: float = 1.0        # new shares per old share from splits and bonuses
     dividend: float = 0.0     # rupees per share held before the ex-date
-    rights: tuple = ()        # (new, held, premium) when a rights issue goes ex
-    demerger: bool = False    # value leaves the share by an unknown amount
+    unpriced: bool = False    # value left the share by an amount the notice does not give
 
 
-def parse(purpose, face_value=None):
+def _amount(unit, dot, number):
+    """'RS.75' is 75 rupees, but 'RE.75' is 75 paise: 'RE' is only used for one rupee or less."""
+    value = float(number)
+    return float("0." + number) if unit == "RE" and dot and value > 1 and "." not in number else value
+
+
+def parse(purpose):
     """Read one PURPOSE string. Unrecognised text returns a no-op Action."""
-    text = re.sub(r"\s+", " ", str(purpose).upper()).strip()
-    ratio, dividend, rights, demerger = 1.0, 0.0, (), False
+    text = re.sub(r"\s+", " ", str(purpose).upper().replace("/-", " ")).strip()
 
+    # Rights issues: the notice leaves out the face value, so the issue price is unknown.
+    # Spin-offs, capital reductions and bonus debentures give no value at all.
+    if _RIGHTS.search(text) or _SPIN_OFF.search(text) or _NOT_SHARES.search(text):
+        return Action(unpriced=True)
+
+    ratio, dividend = 1.0, 0.0
     m = _BONUS.search(text)
-    if m and "DEB" not in text and "PREF" not in text:  # bonus debentures are not shares
-        new, held = float(m[1]), float(m[2])
-        if held > 0:
-            ratio *= (new + held) / held
-
+    if m and float(m[2]) > 0:
+        ratio *= (float(m[1]) + float(m[2])) / float(m[2])
     m = _SPLIT.search(text)
     if m and float(m[2]) > 0:
         ratio *= float(m[1]) / float(m[2])
-
-    m = _RIGHTS.search(text)
-    if m:
-        prem = _PREMIUM.search(m[3])
-        rights = (float(m[1]), float(m[2]), float(prem[1]) if prem else 0.0)
-
-    if _DEMERGER.search(text):
-        demerger = True
-
-    # Dividends: each part between slashes is its own payment ("FIN DIV-RS 2 + SPL DIV-RS 3")
-    if _DIV_WORD.search(text) and not rights:
-        part = _BONUS.sub(" ", _SPLIT.sub(" ", text))
-        amounts = [float(x) for x in _DIV_RS.findall(part)]
-        if amounts:
-            dividend = sum(amounts)
-        elif face_value:
-            dividend = sum(float(x) for x in _DIV_PCT.findall(part)) / 100 * face_value
-    return Action(ratio, dividend, rights, demerger)
-
-
-def price_factor(action, prev_close):
-    """Multiply prices before the ex-date by this to make them comparable.
-
-    Dividends are not included here; they are added to the return instead.
-    """
-    f = 1.0 / action.ratio
-    if action.rights and prev_close > 0:
-        new, held, premium = action.rights
-        issue = premium + 0.0
-        if 0 < issue < prev_close:  # theoretical ex-rights price
-            f *= (held * prev_close + new * issue) / ((held + new) * prev_close)
-    return f
+    if re.search(r"DIV|DVD", text):
+        rest = _BONUS.sub(" ", _SPLIT.sub(" ", text))
+        dividend = sum(_amount(*x) for x in _RUPEES.findall(rest))
+    return Action(ratio, dividend)
