@@ -12,3 +12,5 @@ alpha-quality-repo/portfolio.json
 alpha-quality-repo/trade_history.csv
 alpha-quality-repo/scan_results*.csv
 alpha-quality-repo/liquid_universe.txt
+.venv/
+/data/
