@@ -71,4 +71,5 @@ the README says so, and these years are used up too.
   2018) were tried as well, with the same outcome.
 * **Gold:** a fixed 25% in a gold fund, restored once a year, cut the worst fall to −25% and raised the Sharpe ratio
   from 0.89 to 0.98. Gold is a separate asset, so criteria 1 to 4 are judged on the stock part alone, and the target
-  for falls on the whole portfolio. Research: Baur and Lucey (2010), Baur and McDermott (2010).
+  for falls on the whole portfolio. The published evidence is mixed: Baur and McDermott (2010) find gold a safe haven
+  for the US and the main European markets, but not for large emerging ones. The exam years decide.
