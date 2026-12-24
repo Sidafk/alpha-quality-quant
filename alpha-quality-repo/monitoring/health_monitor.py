@@ -31,21 +31,31 @@ def get_live_data(tickers):
     except:
         return None
 
-def calculate_rolling_metrics(prices):
-    """Calculates 60-day Sharpe for the strategy vs benchmark"""
-    returns = prices.pct_change().dropna()
-    # Strategy proxy: Assume equal weight of top picks (simplified for monitor)
-    strat_ret = returns.mean(axis=1) 
-    bench_ret = returns[BENCHMARK]
-    
-    excess_ret = strat_ret - (0.07 / 252) # 7% risk-free rate approx
-    sharpe = (excess_ret.mean() / excess_ret.std()) * np.sqrt(252) if len(excess_ret) > 0 else 0
-    
-    # Bench Sharpe
-    b_excess = bench_ret - (0.07 / 252)
-    b_sharpe = (b_excess.mean() / b_excess.std()) * np.sqrt(252) if len(b_excess) > 0 else 0
-    
-    return round(sharpe, 2), round(b_sharpe, 2)
+def calculate_rolling_metrics(prices, weights):
+    """60-day annualised Sharpe of the held portfolio vs the benchmark.
+
+    weights: {symbol: fraction of invested value}. Only those columns enter
+    the portfolio return; the benchmark is scored separately. This replays
+    today's holdings over the window (there is no daily equity log yet), so
+    it measures what you hold, not your realised track record.
+    Returns (None, bench_sharpe) when nothing is held.
+    """
+    returns = prices.pct_change().dropna(how="all")
+    rf_daily = 0.07 / 252  # 7% risk-free rate approx
+
+    def sharpe_of(r):
+        r = r.dropna() - rf_daily
+        if len(r) < 2 or r.std() == 0:
+            return None
+        return round((r.mean() / r.std()) * np.sqrt(252), 2)
+
+    b_sharpe = sharpe_of(returns[BENCHMARK]) if BENCHMARK in returns else None
+    held = {s: w for s, w in weights.items() if s in returns.columns and s != BENCHMARK}
+    if not held:
+        return None, b_sharpe
+    total = sum(held.values())
+    strat_ret = sum(returns[s].fillna(0) * (w / total) for s, w in held.items())
+    return sharpe_of(strat_ret), b_sharpe
 
 def main():
     print("="*60)
@@ -87,11 +97,7 @@ def main():
     all_tickers = list(set(current_symbols + theoretical_picks))
     prices = get_live_data(all_tickers)
     
-    sharpe, b_sharpe = (0, 0)
-    if prices is not None:
-        sharpe, b_sharpe = calculate_rolling_metrics(prices)
-
-    # 5. Risk Assessment (Concentration)
+    # 5. Position values (also the weights for the Sharpe calc)
     total_val = cash
     stock_values = {}
     for s, data in live_holdings.items():
@@ -99,7 +105,11 @@ def main():
         val = data['qty'] * ltp
         stock_values[s] = val
         total_val += val
-    
+
+    sharpe, b_sharpe = (None, None)
+    if prices is not None:
+        sharpe, b_sharpe = calculate_rolling_metrics(prices, stock_values)
+
     alerts = []
     if total_val > 0:
         for s, val in stock_values.items():
@@ -107,7 +117,7 @@ def main():
             if pct > MAX_CONCENTRATION_PCT:
                 alerts.append(f"CONCENTRATION RISK: {s} is {pct*100:.1f}% of portfolio!")
 
-    if sharpe < HEALTH_THRESHOLD_SHARPE:
+    if sharpe is not None and sharpe < HEALTH_THRESHOLD_SHARPE:
         alerts.append(f"ALPHA DECAY: Rolling Sharpe ({sharpe}) is below threshold ({HEALTH_THRESHOLD_SHARPE})")
     
     if drift_stocks:
@@ -117,7 +127,7 @@ def main():
     health_score = 100
     health_score -= len(drift_stocks) * 15
     health_score -= len(missing_stocks) * 10
-    if sharpe < b_sharpe: health_score -= 20
+    if sharpe is not None and b_sharpe is not None and sharpe < b_sharpe: health_score -= 20
     if any("CONCENTRATION" in a for a in alerts): health_score -= 30
     health_score = max(0, health_score)
 
@@ -128,10 +138,14 @@ def main():
     if drift_stocks:   print(f"    [!] Sell Needed:  {', '.join(drift_stocks)}")
     if missing_stocks: print(f"    [!] Buy Needed:   {', '.join(missing_stocks)}")
 
-    print(f"\n[2] PERFORMANCE TRACKER (Rolling 60d)")
-    print(f"    Strategy Sharpe:  {sharpe} {'[OK]' if sharpe >= HEALTH_THRESHOLD_SHARPE else '[WEAK]'}")
-    print(f"    Benchmark Sharpe: {b_sharpe}")
-    print(f"    Alpha vs Bench:   {round(sharpe - b_sharpe, 2)}")
+    print(f"\n[2] PERFORMANCE TRACKER (current holdings, last 60d)")
+    if sharpe is None:
+        print("    Strategy Sharpe:  n/a (no holdings)")
+    else:
+        print(f"    Strategy Sharpe:  {sharpe} {'[OK]' if sharpe >= HEALTH_THRESHOLD_SHARPE else '[WEAK]'}")
+    print(f"    Benchmark Sharpe: {b_sharpe if b_sharpe is not None else 'n/a'}")
+    if sharpe is not None and b_sharpe is not None:
+        print(f"    Sharpe vs Bench:  {round(sharpe - b_sharpe, 2)}")
 
     print(f"\n[3] RISK & ALERTS")
     if not alerts:
