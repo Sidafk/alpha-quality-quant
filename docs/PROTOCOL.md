@@ -135,5 +135,9 @@ Added on 25 December 2026, before the holdout was opened for any new strategy.
    choices. Nothing was computed for the new strategies.
 3. **Stage 3 learns from weekly dates** whatever the rebalancing interval. Monthly
    dates alone would leave about 50 training dates in the first fold.
-4. **Trimming.** A holding above 1.5 times its equal share is cut by a third of the
+4. **Cost cap.** The audit exposed a flaw in the cost formula: selling a holding that had
+   almost stopped trading could cost more than the holding was worth. A sale now costs
+   at most its proceeds, and a stock that stopped trading takes only the 30% write-off.
+   All stages were run again, still before the holdout was opened.
+5. **Trimming.** A holding above 1.5 times its equal share is cut by a third of the
    excess. The original text did not mention this.

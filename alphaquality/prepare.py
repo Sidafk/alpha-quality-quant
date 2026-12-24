@@ -79,6 +79,7 @@ def load(device="cpu", dtype=torch.float32):
     ret = (1 + pre) * (1 + post) - 1
     r = pd.DataFrame(ret)
     vol = r.rolling(63, min_periods=20).std().fillna(0.03).to_numpy(np.float32)
+    vol = np.where(since >= SUSPENDED_AFTER, 0, vol)   # the write-off is the whole cost; no market impact on top
     adv = np.zeros_like(value)
     for t in range(0, T, 5):
         if t >= 20:

@@ -4,6 +4,7 @@
     python research/run.py search        Stage 2: 144 rule-based variants, design sample only
     python research/run.py learn         Stage 3: learned versions, design years only
     python research/run.py audit         Stage 4: the whole search on synthetic markets
+    python research/run.py rehearse      the holdout code, tried out on 2017 to 2019
     python research/run.py holdout       the one-time test of the frozen design
 """
 import argparse
@@ -108,12 +109,15 @@ def stage2(d):
     save("search", dict(chosen=SPECS[best], index=best, sharpe=sr.tolist(), plateau=smooth.tolist(), specs=SPECS, rows=rows, pbo=float(pbo)))
 
 
-def trade(d, score_days, order, count, end, spec, capital=1e7, costs=Costs()):
+def trade(d, score_days, order, count, end, spec, capital=1e7, costs=Costs(), since=0):
+    """Daily net returns from day `since` on, with yearly turnover and cost over the same days."""
     daily, turn, paid = simulate(d.market, order[None, None], count[None, None], score_days, end,
                                  [(0, spec["holdings"])], [spec["holdings"] * spec["band"]], costs, capital)
-    years = (end - score_days[0]) / 252
+    since = max(since, score_days[0])
+    years, k = (end - since) / 252, int(np.searchsorted(score_days, since))
     x = volatility_scaled(daily) if spec["scaled"] else daily
-    return x[0, 0].cpu().numpy(), dict(turnover=float(turn.sum() / years), cost=float(paid.sum() / years))
+    return (x[0, 0, since - score_days[0]:].cpu().numpy(),
+            dict(turnover=float(turn[..., k:].sum() / years), cost=float(paid[..., k:].sum() / years)))
 
 
 def learn(d):
@@ -191,25 +195,34 @@ def four_factor(d, daily, first):
                 loadings_t=dict(zip(("MF", "SMB", "HML", "WML"), t[1:])), factor_days=int(ok.sum()))
 
 
+def rehearse(d):
+    """Run the holdout code on design years, so that a bug cannot spoil the real thing."""
+    final_test(d, ("2011-07-01", "2016-12-31"), ("2017-01-01", "2019-12-31"), "rehearsal", "ridge")
+
+
 def holdout(d):
     """The one-time test. The design must be committed first, and the test does not run twice."""
-    from alphaquality.learn import yearly_rankings
     if (OUT / "holdout.json").exists():
         sys.exit("The holdout has already been opened; see results/holdout.json. Running it again after "
                  "changing anything would turn it into a second design sample.")
     if git("status", "--porcelain", "--", "alphaquality", "research", "docs", "results"):
         sys.exit("Commit the design first, so that the record shows it was fixed before the test.")
-    found, learned = (json.loads((OUT / f"{n}.json").read_text()) for n in ("search", "learn"))
-    fake = json.loads((OUT / "audit.json").read_text())
+    final_test(d, DESIGN, HOLDOUT, "holdout", json.loads((OUT / "learn.json").read_text())["winner"])
+
+
+def final_test(d, design_span, test_span, name, learned):
+    from alphaquality.learn import yearly_rankings
+    found, fake = (json.loads((OUT / f"{n}.json").read_text()) for n in ("search", "audit"))
     spec, best = found["chosen"], found["index"]
-    start, last = window(d, (DESIGN[0], HOLDOUT[1]))
-    first = window(d, DESIGN)[1]                                     # last session of 2019
+    years = range(int(test_span[0][:4]), int(test_span[1][:4]) + 1)
+    start, last = window(d, (design_span[0], test_span[1]))
+    first = window(d, design_span)[1]                                # last session before the test
     split = first - start
     everything = search(d.market, d.nifty, d.member, start, last)[0].cpu().numpy()
-    design = np.load(OUT / "search_design.npz")["daily"]
+    design = np.load(OUT / "search_design.npz")["daily"][:, :split]
     assert np.allclose(everything[:, :split - 21], design[:, :split - 21], atol=2e-5), "design results changed"
     ew = equal_weight(d.market, d.member, start, last)[0].cpu().numpy()[split:]
-    days, order, count, end, ic = yearly_rankings(d, learned["winner"], range(2020, 2027), spec["step"])
+    days, order, count, end, ic = yearly_rankings(d, learned, years, spec["step"])
     model, extra = trade(d, days, order, count, end, spec)
     assert days[0] == first and len(model) == last - first
 
@@ -217,37 +230,45 @@ def holdout(d):
     trial_sr = (design - d.rf[start + 1: first + 1]).mean(1) / design.std(1, ddof=1)
     tried = len(SPECS) + 3 + 1                                       # rule variants, learned models, V8
     bar = stats.expected_max_sharpe(trial_sr.var(ddof=1), tried)
-    curves = {"rule": everything[best, split:], "learned": model, "universe": ew, "nifty500": d.bench[first + 1: last + 1],
-              "momentum30": d.index["momentum30"][first + 1: last + 1]}
-    for name, x in curves.items():
-        rows.append(summarise(d, x, first, last, name, dict(
+    curves = {"rule": everything[best, split:], "learned": model, "universe": ew, "nifty500": d.bench[first + 1: last + 1]}
+    for label, x in curves.items():
+        rows.append(summarise(d, x, first, last, label, dict(
             four_factor(d, x, first), dsr=stats.probabilistic_sharpe(x - rf, bar),
-            ir_universe=float(sharpe(torch.as_tensor(x - ew))) if name != "universe" else 0.0)))
+            ir_universe=float(sharpe(torch.as_tensor(x - ew))) if label != "universe" else 0.0)))
         print(f"      four-factor alpha {rows[-1]['alpha']:.1%} a year (t {rows[-1]['alpha_t']:.2f}), deflated Sharpe {rows[-1]['dsr']:.2f}")
+    index = d.index["momentum30"][first + 1: last + 1]                # NSE publishes it from August 2020
+    if np.isfinite(index).any():
+        k = int(np.isfinite(index).argmax())
+        for label, x in (("momentum30", index), ("rule, same days", curves["rule"])):
+            rows.append(summarise(d, x[k:], first + k, last, label, dict(four_factor(d, x[k:], first + k), start=str(d.dates[first + 1 + k]))))
     rows[1].update(ic=float(ic.mean()), ic_t=float(stats.newey_west(ic, lags=8)[1][0]), **extra)
     p = p_value([o["holdout_ir"] for o in fake], rows[0]["ir_universe"])
-    tests = {"Sharpe above the Nifty 500": rows[0]["sharpe"] > rows[3]["sharpe"], "four-factor alpha t above 2": rows[0]["alpha_t"] > 2,
-             "whole-process p below 5%": p < 0.05, "deflated Sharpe above 0.95": rows[0]["dsr"] > 0.95}
+    tests = {"Sharpe above the Nifty 500": bool(rows[0]["sharpe"] > rows[3]["sharpe"]), "four-factor alpha t above 2": bool(rows[0]["alpha_t"] > 2),
+             "whole-process p below 5%": bool(p < 0.05), "deflated Sharpe above 0.95": bool(rows[0]["dsr"] > 0.95)}
     print(f"  whole-process p-value {p:.3f}; Sharpe expected from luck after {tried} tries {bar * 252 ** 0.5:.2f}")
     print("  rule-based strategy:", tests)
 
-    r_days, r_order, r_count = rule_orders(d, spec, start, last)
-    r_days, r_order, r_count = zip(*[(t, o, c) for t, o, c in zip(r_days, r_order, r_count) if t >= first - spec["step"]])
-    orders = {"rule": (list(r_days), torch.stack(r_order), torch.stack(r_count)), "learned": (days, order, count)}
+    # the same rule started on other dates: how much of the result is the luck of the calendar?
+    calendar = []
+    for shift in range(10):
+        x, _ = trade(d, *rule_orders(d, spec, start + 11 * shift, last), last, spec, since=first)
+        calendar.append({k: stats.performance(x, rf)[k] for k in ("cagr", "sharpe", "max_dd")})
+    print("  rule started on ten different dates: Sharpe", sorted(round(c["sharpe"], 2) for c in calendar))
+    orders = {"rule": rule_orders(d, spec, start, last), "learned": (days, order, count)}
     sensitivity = []
-    for name, (dd, oo, cc) in orders.items():
+    for who, (dd, oo, cc) in orders.items():
         for label, capital, costs in [(f"Rs {c / 1e7:g} crore", c, Costs()) for c in (1e7, 1e8, 1e9, 1e10)] + [
                 ("no costs", 1e7, FREE), ("double costs", 1e7, replace(Costs(), stt=0.002, stamp=0.0003, half_spread=0.001, impact=2.0))]:
-            x, e = trade(d, dd, oo, cc, last, spec, capital, costs)
-            sensitivity.append(summarise(d, x, dd[0], last, f"{name}, {label}", dict(strategy=name, case=label, **e)))
+            x, e = trade(d, dd, oo, cc, last, spec, capital, costs, since=first)
+            sensitivity.append(summarise(d, x, first, last, f"{who}, {label}", dict(strategy=who, case=label, **e)))
     variants = sharpe(torch.as_tensor(everything[:, split:] - rf)).tolist()
-    np.savez_compressed(OUT / "holdout_curves.npz", dates=d.dates[first + 1: last + 1], **curves)
-    save("holdout", dict(opened=str(date.today()), commit=git("rev-parse", "HEAD"), spec=spec, model=learned["winner"], rows=rows,
-                         p_value=p, tries=tried, sharpe_from_luck=bar * 252 ** 0.5, tests=tests, sensitivity=sensitivity,
+    np.savez_compressed(OUT / f"{name}_curves.npz", dates=d.dates[first + 1: last + 1], **curves)
+    save(name, dict(opened=str(date.today()), commit=git("rev-parse", "HEAD"), spec=spec, model=learned, rows=rows,
+                         calendar=calendar, p_value=p, tries=tried, sharpe_from_luck=bar * 252 ** 0.5, tests=tests, sensitivity=sensitivity,
                          all_variants_sharpe=variants))
 
 
-STAGES = {"original": original, "search": stage2, "learn": learn, "audit": audit, "holdout": holdout}
+STAGES = {"original": original, "search": stage2, "learn": learn, "audit": audit, "rehearse": rehearse, "holdout": holdout}
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

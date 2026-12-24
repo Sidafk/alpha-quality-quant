@@ -75,6 +75,7 @@ def simulate(m, order, count, days, end, n, band, costs=Costs(), capital=1e7, de
         rate = m.vol[t] / m.adv[t].clamp(min=1).sqrt() * costs.impact
         cost_s = out * costs.sell + rate * (capital ** 0.5) * out ** 1.5
         cost_s = cost_s + (out > 0) * (costs.dp_charge / capital)
+        cost_s = torch.minimum(cost_s, out)                              # a sale cannot cost more than it brings in
         pos = pos - out
         cash = cash + (out - cost_s).sum(-1)
 
@@ -100,7 +101,9 @@ def simulate(m, order, count, days, end, n, band, costs=Costs(), capital=1e7, de
         else:
             curve.append(first.unsqueeze(-1))
     eq = torch.cat(curve, -1)
-    daily = eq / torch.cat([torch.ones_like(eq[..., :1]), eq[..., :-1]], -1) - 1
+    daily = eq / torch.cat([torch.ones_like(eq[..., :1]), eq[..., :-1]], -1).clamp(min=1e-12) - 1
+    if not torch.isfinite(daily).all():
+        raise FloatingPointError("the simulation produced undefined returns")
     return daily, torch.stack(turn, -1), torch.stack(paid, -1)
 
 

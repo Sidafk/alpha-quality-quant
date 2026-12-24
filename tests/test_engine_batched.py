@@ -66,3 +66,15 @@ def test_strategies_and_markets_in_a_batch_do_not_affect_each_other():
     both, _, _ = simulate(big, o, c, days, 39, [(0, 3), (1, 4)], [6, 4])
     alone, _, _ = simulate(a, o[:1, 1:], c[:1, 1:], days, 39, [(0, 4)], [4], depth=10)
     assert torch.allclose(both[0, 1], alone[0, 0])
+
+
+def test_leaving_a_stock_that_stopped_trading_cannot_cost_more_than_it_is_worth():
+    T, N = 12, 3
+    flat, ok = torch.zeros(1, T, N), torch.ones(T, N, dtype=torch.bool)
+    adv = torch.full((T, N), 1e9)
+    adv[5:, 0] = 0.0                                             # nobody trades stock 0 any more
+    m = Market(flat, flat.clone(), ok, ok, torch.full((T, N), 0.06), adv)
+    days = [1, 6]
+    order = torch.tensor([[0, 1, 2], [1, 2, 0]])[None, None]     # buy stock 0, then swap it for stock 1
+    daily, _, _ = simulate(m, order, torch.full((1, 1, 2), 3), days, T - 1, [(0, 1)], [1])
+    assert (daily > -1.0001).all() and torch.isfinite(daily).all()
