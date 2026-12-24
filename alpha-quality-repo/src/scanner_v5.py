@@ -12,7 +12,8 @@ warnings.filterwarnings('ignore')
 # =====================
 # CONFIGURATION
 # =====================
-INPUT_FILE = os.path.join(ROOT, "master_universe.txt")
+from universe import universe_file
+INPUT_FILE = universe_file()
 LOOKBACK_DAYS = 21
 REGRESSION_BENCHMARK = "^NSEI"  # Nifty 50
 MIN_HISTORY_BARS = 60
@@ -21,6 +22,8 @@ MIN_HISTORY_BARS = 60
 # HELPER FUNCTIONS
 # =====================
 def get_stock_list():
+    global INPUT_FILE
+    INPUT_FILE = universe_file()  # re-check: the liquid list may have been made this session
     if not os.path.exists(INPUT_FILE):
         print(f"ERROR: {INPUT_FILE} not found.")
         return []
