@@ -1,0 +1,63 @@
+# Research protocol, round 2
+
+Written on 25 December 2026, before any round 2 result was computed. Round 1
+([PROTOCOL.md](PROTOCOL.md)) ended with a strategy that beat the market but failed three of
+its four tests, and a closer look found seven weaknesses. Round 2 answers each one with a
+published method and grades the result on years that no strategy in this project has touched.
+
+## Samples
+
+| Sample | Period | Use |
+|---|---|---|
+| Design | July 2011 to December 2026 | Already seen in round 1. Every choice is made here |
+| Exam | January 1997 to June 2011 | Opened once, after the design is frozen |
+
+Testing on years *before* the design sample follows Linnainmaa and Roberts (2018), who found that
+most published anomalies disappear there. The exam holds the 2000 technology crash, the 2008
+crisis and the rebound of 2009, the hardest episodes for momentum.
+
+**Exam data.** NSE's daily files go back to November 1994. Notices of splits, bonuses and dividends
+are nearly complete from 2005 and patchy before. Earlier splits and bonuses are detected from
+overnight gaps that no price band allowed; missing dividends lower the return of every stock
+portfolio alike, but not of the benchmark, which is the IIM Ahmedabad market return with dividends.
+Data errors may be fixed by looking at single stock-days, never at strategy results.
+
+## The seven weaknesses
+
+| Weakness found in round 1 | Published answer | What is done |
+|---|---|---|
+| 1. No return beyond known factors | Residual momentum (Blitz, Huij and Martens 2011), nearness to the 52-week high (George and Hwang 2004), smooth rather than jumpy price paths (Da, Gurun and Warachka 2014), low volatility (Blitz and van Vliet 2007; in India Agarwalla, Jacob, Varma and Vasudevan 2014) | Average the four ranks |
+| 2. Could be luck | Combining signals chosen by backtest is almost as biased as picking the best one (Novy-Marx 2015) | All four signals enter with equal weight; none is dropped or reweighted for its backtest. Unseen exam years |
+| 3. A few stocks made most of the gain | Most wealth comes from few stocks, so own more of them (Bessembinder 2018) | 50 holdings, the best tenth, as in Blitz and van Vliet (2018) |
+| 4. One year made most of the lead | Results depend on the rebalancing date (Hoffstein, Sibears and Faber 2019) | Four overlapping quarter-portfolios, each rebalanced every 20 sessions |
+| 5. Sharp falls | Momentum crashes follow market declines and high volatility (Daniel and Moskowitz 2016); scale by volatility (Barroso and Santa-Clara 2015; Harvey et al. 2018) or follow the trend (Faber 2007; Moskowitz, Ooi and Pedersen 2012). Sceptics: Cederburg et al. (2020), Zakamulin (2014) | Compare four overlays on the design sample, below |
+| 6. Tax | Trade less, let winners run (Israel and Moskowitz 2012; Novy-Marx and Velikov 2016) | Buy in the top tenth, sell below the top fifth; results after tax |
+| 7. Only works for some account sizes | Impact grows with the square root of size | Reported from Rs 1 lakh to Rs 1,000 crore |
+
+The lottery-stock effect (Bali, Cakici and Whitelaw 2011) was considered and left out in advance:
+Sharma and Chakraborty find no overpricing of such stocks in India.
+
+**Overlays compared:** none; volatility scaling to 15% with 126 days of returns, never above 100%;
+trend, invested only while the Nifty 500 is above its 200-day average, checked every 20 sessions;
+and both together. The one with the smallest worst fall wins, provided its Sharpe ratio is not below
+that of no overlay. Cash earns the risk-free rate.
+
+Further ideas may be tried on the design sample. Each is logged in `results/round2_log.json` and
+counted as a try.
+
+## What would count as success
+
+The strategy is called supported only if all four round 1 criteria hold on the exam: net Sharpe ratio
+above the market's; four-factor alpha with t above 2; whole-process p below 5%; deflated Sharpe ratio
+above 0.95 counting every try of both rounds.
+
+Five targets for the other weaknesses are reported next to them:
+
+* the best five stocks give less than 20% of the gain;
+* still ahead of the equal-weight universe without its best year;
+* the worst fall is at most two thirds of the market's;
+* return after tax above that of the market index after tax;
+* Sharpe ratio above the market's with Rs 100 crore, and fixed fees below 1% a year with Rs 1 lakh.
+
+The frozen round 1 strategy is run on the exam years as well, as a comparison. If the exam is failed,
+the README says so, and these years are used up too.
