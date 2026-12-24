@@ -84,6 +84,15 @@ def strategy(t):
     return fig
 
 
+def exam(t):
+    c = np.load(RESULTS / "round2_exam_curves.npz")
+    fig, ax = frame(t, 4.3)
+    growth(ax, t, c["dates"], [("Round 2, after costs", t["s1"], c["round 2"]), ("Indian market with dividends", t["s2"], c["market"]),
+                               ("Every stock, equal weight", t["s3"], c["universe"])], (1, 2, 5, 10, 20))
+    title(ax, t, "Growth of Rs 1 in the exam years", "January 1997 to June 2011, log scale, years no design choice had seen, opened once")
+    return fig
+
+
 def original(t):
     c = np.load(RESULTS / "original_curves.npz")
     fig, ax = frame(t, 4.0)
@@ -141,7 +150,7 @@ def variants(t):
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     plt.rcParams.update({"font.family": ["Noto Sans", "Liberation Sans", "DejaVu Sans"], "svg.hashsalt": "alpha", "svg.fonttype": "path"})
-    for draw in (strategy, original, audit, variants):
+    for draw in (exam, strategy, original, audit, variants):
         for mode, theme in THEMES.items():
             fig = draw(theme)
             fig.savefig(OUT / f"{draw.__name__}-{mode}.svg", bbox_inches="tight", pad_inches=0.15, metadata={"Date": None})

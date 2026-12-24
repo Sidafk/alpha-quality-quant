@@ -111,3 +111,14 @@ while fixing data errors. No return of any portfolio, signal or index.
   listed in March 2007, and that fund afterwards.
 * The market was far thinner: in most years up to 2002 the 300th stock traded Rs 1 to 3 lakh a day. Fewer than 500
   stocks were eligible in several of those years. Nothing in the strategy is changed for that.
+
+## Result
+
+The exam was opened on 25 December 2026 on commit `e351a7c`, and ran once. All four criteria hold: Sharpe ratio 0.92
+against 0.48, four-factor alpha 8.5% a year (t = 3.49), p = 0.005, deflated Sharpe ratio 0.98. Three of the six targets
+were missed: the worst fall with gold (−46.4%, needed −46.2%), the Sharpe ratio with Rs 100 crore (0.43 against 0.48) and
+flat fees with Rs 1 lakh (1.8%, needed 1%). Numbers: `results/round2_exam.json` and `results/round2_ledger_round2_exam.json`.
+
+**Correction to the table of weaknesses.** Israel and Moskowitz (working paper, 2011) find that turnover is a poor guide
+to tax: momentum trades far more than value and is taxed no more. The case for trading less rests on costs (Novy-Marx and
+Velikov 2016).

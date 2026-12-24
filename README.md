@@ -1,7 +1,59 @@
 # Alpha Quality
 
-A study of stock selection in India, on data that includes the companies that failed. **Verdict: not proven.** From
-2020 to 2026, years kept out of every design choice, the final 20-stock strategy returned 28.6% a year after costs,
+A study of stock selection in India, on data that includes the companies that failed. The first strategy was not
+proven. A second one, built from published research to fix the weaknesses of the first, was tested once on
+January 1997 to June 2011, years no design choice had seen. **It passed all four tests set in advance, but still
+fell 65% in 2008.**
+
+| Test set in advance, judged on 1997 to 2011 | Needed | Result | |
+|---|---|---|---|
+| Sharpe ratio above the market | above 0.48 | 0.92 | pass |
+| Alpha over four known factors | t above 2 | 8.5% a year, t = 3.5 | pass |
+| Same strategy on markets where nothing is predictable | p below 5% | 0.5% | pass |
+| Deflated Sharpe ratio, counting all 158 tries | above 0.95 | 0.98 | pass |
+
+| January 1997 to June 2011 | Return a year | Sharpe | Worst fall | Four-factor alpha (t) |
+|---|---|---|---|---|
+| Round 2 strategy, after costs | 27.1% | 0.92 | −65% | 8.5% (3.49) |
+| The same with 25% in gold | 25.6% | 1.08 | −46% | 8.9% (4.26) |
+| Round 1 strategy, after costs | 22.9% | 0.61 | −85% | 4.8% (1.00) |
+| All eligible stocks, equal weight, before costs | 16.7% | 0.46 | −75% | −0.3% (−0.14) |
+| Indian market with dividends | 16.9% | 0.48 | −69% | |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/charts/exam-dark.svg">
+  <img alt="Growth of Rs 1 in the round 2 strategy, the Indian market and all stocks, 1997 to 2011" src="docs/charts/exam-light.svg">
+</picture>
+
+Research code, not investment advice. All results are simulated, and before income tax unless stated.
+
+## Round 2: seven weaknesses and what research says about them
+
+The strategy holds 50 of the 500 most traded stocks. It averages four published signals: residual momentum, nearness to
+the 52-week high, steady rather than jumpy gains, and low volatility. It buys the top tenth, sells below the top
+fifth, and spreads its trades over four dates. On the years it was designed on, 2011 to 2026, it returned 20.3% a year
+(Sharpe 0.89, worst fall −32%) against 13.0% for the Nifty 500. The rules, sources and everything tried are in the
+[round 2 protocol](docs/PROTOCOL_ROUND2.md).
+
+| Weakness of round 1 | Target for the exam | Exam result | |
+|---|---|---|---|
+| No edge beyond known factors, may be luck | the four tests above | all four | pass |
+| Five stocks made 35% of the gain in 2020 to 2026 | below 20% | 13% | pass |
+| One year made most of the lead | ahead of all stocks without its best year | 6.7 points a year | pass |
+| Fell 40% between 2018 and 2020 | with gold, at most two thirds of the market's fall (−46.2%) | −46.4% | **missed** |
+| Tax | after tax, ahead of an index fund's 15.9% | 24.6% | pass |
+| Large accounts | with Rs 100 crore, Sharpe above 0.48 | 0.43 | **missed** |
+| Small accounts | with Rs 1 lakh, flat fees below 1% a year | 1.8% | **missed** |
+
+**What this does not show.** Some of the papers behind the signals had already studied parts of 1997 to 2011, so these
+years were new to this project but not to finance. Prices before 2002 come from a thin market with higher real costs;
+with 0.5% brokerage on every trade the return is 25.6%. In the 2009 rebound the strategy gained 68% and the market
+94%. Volatility scaling and trend rules, the usual answers to crashes, did not pay for themselves on 2011 to 2026 and
+were left out.
+
+## Round 1: the strategy tested on 2020 to 2026
+
+**Verdict of round 1: not proven.** From 2020 to 2026, years kept out of every design choice, the final 20-stock strategy returned 28.6% a year after costs,
 against 14.9% for the Nifty 500 with dividends. But it fails three of the four tests set in advance. Known factors
 explain its return, mainly smaller companies and momentum. What it offers is exposure to those, not a new source of
 return.
@@ -26,8 +78,6 @@ Alphas run to 30 September 2026, where the factor data ends.
   <source media="(prefers-color-scheme: dark)" srcset="docs/charts/strategy-dark.svg">
   <img alt="Growth of Rs 1 in the strategy, the Nifty 500 and an equal-weight portfolio, 2011 to 2026" src="docs/charts/strategy-light.svg">
 </picture>
-
-Research code, not investment advice. All results are simulated and before income tax.
 
 ## What this project is
 
@@ -148,6 +198,18 @@ Two more files go into `data/raw/`: `iima_four_factor_daily.csv`, the daily four
 
 The `holdout` stage refuses to run twice. To repeat it, delete `results/holdout.json` and commit first.
 
+Round 2 needs the older years as well, in their own folder:
+
+```bash
+python -m alphaquality.data.early copy      # daily files 1994 to 2009, from a public copy of NSE's archive
+python -m alphaquality.data.early records   # splits, bonuses and dividends since 1994
+python -m alphaquality.data.early build
+python research/round2.py design            # then: ledger, rehearse, exam
+```
+
+The exam also reads two public series from `data/raw_early/`: the [monthly gold price](https://github.com/datasets/gold-prices)
+as `gold_monthly.csv` and the [rupee rate](https://fred.stlouisfed.org/series/DEXINUS) as `usdinr.csv`.
+
 ## What is where
 
 | Folder | Contents |
@@ -160,9 +222,8 @@ The `holdout` stage refuses to run twice. To repeat it, delete `results/holdout.
 
 ## Limits
 
-* Today's cost rates are applied to every year, and income tax is left out. Short-term gains tax would take a
-  sizeable part of the return of any strategy that trades this often.
+* Today's cost and tax rates are applied to every year.
 * Market impact is a formula, not a record of real fills.
 * One market and one 15-year history. The holdout years were kind to small companies: holding all 500 stocks equally
   returned 21.6% a year.
-* The holdout is used up. Any change made after seeing it needs new data to be judged.
+* The holdout and the exam years are used up. Any change made after seeing them needs new data to be judged.
