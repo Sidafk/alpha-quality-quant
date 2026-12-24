@@ -3,15 +3,15 @@ __pycache__/
 .pytest_cache/
 
 # downloaded prices and generated results
-alpha-quality-repo/data/
-alpha-quality-repo/research/output/
-alpha-quality-repo/*.png
+original/data/
+original/research/output/
+original/*.png
 
 # personal trading state written by the CLI
-alpha-quality-repo/portfolio.json
-alpha-quality-repo/trade_history.csv
-alpha-quality-repo/scan_results*.csv
-alpha-quality-repo/liquid_universe.txt
+original/portfolio.json
+original/trade_history.csv
+original/scan_results*.csv
+original/liquid_universe.txt
 .venv/
 /data/
 

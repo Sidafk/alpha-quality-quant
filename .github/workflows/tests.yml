@@ -1,12 +1,22 @@
 name: tests
 on: [push, pull_request]
 jobs:
-  pytest:
+  library:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install -r alpha-quality-repo/requirements.txt
-      - run: python -m pytest -q alpha-quality-repo/tests   # offline: no price downloads
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[test]"
+      - run: python -m pytest -q          # offline: builds a small fake archive
+  original:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r original/requirements.txt
+      - run: python -m pytest -q original/tests   # offline: no price downloads

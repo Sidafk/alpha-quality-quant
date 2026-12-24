@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alphaquality"
+version = "1.0.0"
+description = "Survivorship-free research on residual momentum in Indian equities, with a batched GPU backtester"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy", "pandas>=2.2", "pyarrow", "scipy", "torch>=2.5", "matplotlib"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools]
+packages = ["alphaquality", "alphaquality.data"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
