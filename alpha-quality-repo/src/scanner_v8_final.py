@@ -138,7 +138,8 @@ def main():
     print("\nEXECUTION PROTOCOL:")
     print("1. MARKET ORDERS: Place MOC (Market on Close) or 3:20 PM orders.")
     print("2. SETTLEMENT: If selling today, funds available T+1 (Tomorrow).")
-    print("3. REALITY: Expect 40% CAGR, not 60%. Friction is real.")
+    print("3. REALITY: Backtests show no edge over the midcap index after costs;")
+    print("   see README section 2 before trading real money.")
     print("="*60)
 
 if __name__ == "__main__":

@@ -9,14 +9,15 @@ $$R_{p,t} = \alpha + \beta R_{m,t} + \epsilon_t$$
 
 The "Alpha Quality Score" is defined as the intercept ($\alpha$) divided by the **Downside Residual Volatility** ($\sigma_{\epsilon(downside)}$). This ensures we capture smooth, persistent trends rather than high-beta volatility.
 
-## 2. Walk-Forward Optimization (WFA)
-To ensure the strategy is robust and not "curve-fitted," we employed a **Walk-Forward Analysis** (WFA) from 2015 to 2025.
+## 2. Backtest Engine
+`engine.py` simulates the V8 rules exactly as `src/scanner_v8_final.py` and `src/manager.py` apply them:
+the score from `src/alpha_score.py`, a one-day signal lag, cash and share accounting, fees, slippage,
+T+1 settlement of sale proceeds, and no trading on circuit-locked days. `walk_forward()` re-chooses
+the smoothing window (12/24/48/60 days) each quarter from the previous two years only.
 
-*   **Training Window:** 24 months (used to identify optimal smoothing parameters: 12d to 60d).
-*   **Testing Window:** 3 months (Out-of-Sample).
-*   **Result:** The strategy achieved a **15.8% CAGR** in this strictly autonomous, out-of-sample environment.
+Results and caveats (including survivorship bias) are in the main README, section 2.
 
 ## 3. Files in this Directory
-*   `wfa_v5_autonomous.py`: The core WFA engine for parameter re-calibration.
-*   `backtest_championship.py`: Historical simulation (2010–2025) comparing all strategy versions.
-*   `backtest_reality.py`: Friction-adjusted backtest accounting for 0.4% sell fees and T+1 delays.
+*   `backtest_v8.py`: Runs the engine. Prints a table of variants and the walk-forward, and saves a chart to `research/output/`.
+*   `engine.py`: The simulation engine.
+*   `wfa_v5_autonomous.py`, `backtest_v5_reality_check.py`, `backtest_grand_championship.py`: **Legacy.** Each tests different rules from V8 and has its own copy of the scoring maths. Kept for history; do not quote their numbers for V8.

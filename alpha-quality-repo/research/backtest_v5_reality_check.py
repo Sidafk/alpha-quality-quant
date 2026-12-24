@@ -1,3 +1,6 @@
+"""LEGACY - kept for history. These rules differ from the V8 scanner
+(see research/README.md); use research/backtest_v8.py for V8 results.
+"""
 import pandas as pd
 import numpy as np
 import yfinance as yf

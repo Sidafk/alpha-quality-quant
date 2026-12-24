@@ -18,7 +18,7 @@ Where:
 *   **$\beta$ (Beta):** The slope—representing sensitivity to market movements.
 *   **$\epsilon$ (Residual):** The "error term" or the portion of returns not explained by the market.
 
-### Why it Works: The "Alpha Quality" Score
+### The "Alpha Quality" Score
 Standard momentum strategies often fail because they capture "High Beta" or "Lucky Jump" stocks. To solve this, we define a **Quality Metric** that rewards smooth trends and penalizes erratic behavior.
 
 $$Score = \frac{\alpha}{\sigma_{\epsilon(downside)}}$$
@@ -30,49 +30,70 @@ $$Score = \frac{\alpha}{\sigma_{\epsilon(downside)}}$$
 
 ---
 
-## 2. Research & Validation
+## 2. Backtest Results
 
-### Walk-Forward Optimization (WFA)
-To avoid the common pitfall of **Hindsight Bias**, the strategy was validated using a **Walk-Forward Analysis (WFA)** from 2015 to 2025.
+All numbers come from `python research/backtest_v8.py --end 2026-12-24`, which runs the
+**same code the live scanner uses** (`src/alpha_score.py`) through one engine
+(`research/engine.py`). Period: 2015-01-01 to 2026-12-23. Capital ₹1 lakh, top 2 stocks,
+equal weight, trades at the close on the previous day's scan.
 
-*   **Process:** The system "acts" as if it is in the past. It looks at the previous 24 months of data to find the optimal smoothing window (12d to 60d) and applies it to the *next* 3 months.
-*   **Results:** In this strictly out-of-sample environment, the strategy achieved a **15.8% CAGR**.
-*   **Comparison:** While "hindsight-optimized" backtests (picking one fixed window for 10 years) show 54% CAGR, the WFA result is the **realistic, honest performance** expected in a live environment.
+| V8 strategy | CAGR | Max drawdown | Sharpe |
+|---|---|---|---|
+| Fixed 48-day smoothing, original fee model, T+1 | 8.5% | −47% | 0.46 |
+| Fixed 48-day smoothing, lower-fee estimate, T+0 | 21.1% | −44% | 0.77 |
+| Walk-forward (window re-chosen each quarter), original fees, T+1 | −4.1% | −73% | −0.06 |
+| Walk-forward, lower-fee estimate, T+0 | 14.3% | −47% | 0.59 |
+| *Nifty Midcap 50 (price index, no dividends)* | *14.9%* | *−49%* | *0.79* |
+| *Nifty 50 (price index, no dividends)* | *9.7%* | *−38%* | *0.67* |
 
-### Real-World Friction
-The research includes a "Reality Check" module that models:
-*   **Slippage:** 0.1% per trade.
-*   **Fees:** 0.1% Buy / 0.4% Sell (inclusive of taxes/STT).
-*   **Settlement:** T+1 capital lock simulation.
+**Original fee model:** 0.1% buy, 0.4% on profitable sells / 0.1% on losing sells, 0.1% slippage,
+sale proceeds locked until the next day. **Lower-fee estimate:** about 0.12% per side, 0.05%
+slippage, proceeds reusable the same day. It is an unverified estimate; check your broker's
+contract notes. Neither includes short-term capital gains tax.
+
+### What the numbers say
+* **Turnover decides the result.** The top-2 list changes on about 27% of trading days
+  (median holding 5 days, ~68 round trips a year). Without any costs the same signals give
+  35.6% CAGR, so costs absorb most of the edge.
+* **The fixed 48-day window was chosen by looking back at history.** The walk-forward, which
+  re-chooses the window using only past data, is the fairer test. It roughly matches the
+  Midcap 50 index at low fees and loses money at the original fees.
+* **The results are optimistic (survivorship bias).** `master_universe.txt` is *today's*
+  Nifty Midcap 100. Stocks that left the index or were delisted are missing, and 34 of the
+  100 have no price history before 2015. A clean test needs point-in-time index membership,
+  which this repo does not have.
+* **Circuit locks matter.** In 2020 PATANJALI closed at its +5% limit for months, which made
+  its score about 1,000 times a typical one. Those days could not be bought. Ignoring locks
+  adds about 4 points of CAGR.
+
+### About the earlier 15.8% figure
+Earlier versions of this README quoted a 15.8% out-of-sample CAGR from
+`research/wfa_v5_autonomous.py`. That script does reproduce it (15.7% on the same data), but it
+tests different rules from the V8 scanner (a 200-day market filter and no momentum gate), lets
+sale proceeds be reused the same day, ignores circuit locks, and uses the same survivorship-biased
+universe. On the V8 rules as traded the figure is the one in the table above.
 
 ---
 
 ## 3. System Architecture
 
-The project is organized into a modular pipeline:
-
-*   **`src/`**: Core logic including `scanner_v8_final.py` (The Production Model).
-*   **`research/`**: Backtesting engines and WFA modules used to validate the thesis.
-*   **`monitoring/`**: Sharpe decay tracking, portfolio drift, and P&L dashboard.
-*   **`quant_cli.py`**: A unified Command Line Interface for daily operations:
-    1.  **Universe Ingestion:** Fetching liquid Midcaps (>₹10Cr volume).
-    2.  **Ranking Engine:** OLS regression engine for ~100 tickers.
-    3.  **Health Monitor:** Tracking Sharpe decay and portfolio drift.
+*   **`src/alpha_score.py`**: The score, smoothing, momentum gate and top-2 pick. Shared by the live scanner and the backtests.
+*   **`src/scanner_v8_final.py`**: Daily scan. Writes `scan_results_v8.csv`.
+*   **`src/manager.py`**: Paper portfolio. Account `v8_final` (menu 8) trades the V8 scan and skips stocks that failed the gate.
+*   **`src/update_universe.py`**: Liquidity filter (>₹10 Cr average daily turnover). Reads `master_universe.txt` and writes `liquid_universe.txt`, which the scanners use when it exists.
+*   **`research/engine.py`, `research/backtest_v8.py`**: The backtest above.
+*   **`monitoring/`**: Health monitor (drift from the scan, concentration, 60-day Sharpe of current holdings) and a P&L dashboard.
+*   **`quant_cli.py`**: Menu for the daily workflow.
+*   Scanners v1–v6 and the other `research/` scripts are earlier versions, kept for history.
 
 ## 4. How to Use
 
-### Requirements
 ```bash
 pip install -r requirements.txt
+python quant_cli.py                    # daily workflow menu
+python research/backtest_v8.py         # reproduce the results table (downloads prices once)
+python -m pytest tests                 # run the tests
 ```
-
-### Execution
-Run the CLI to access all modules:
-```bash
-python quant_cli.py
-```
-
----
 
 ## 5. Disclaimer
-This project is for **educational and research purposes only**. Quantitative trading involves significant risk. Historical performance, especially out-of-sample WFA results, does not guarantee future returns.
+This project is for **educational and research purposes only**. It is not investment advice. The backtests above are survivorship-biased and do not show an edge over the midcap index after costs. Past performance does not guarantee future returns.
