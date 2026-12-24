@@ -6,13 +6,16 @@ import os
 import warnings
 from datetime import datetime, timedelta
 
+# Repo root: data and output files live here no matter where you run from.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 warnings.filterwarnings('ignore')
 
 # ==========================================
 # CONFIGURATION
 # ==========================================
-PORTFOLIO_FILE = "portfolio.json"
-SCAN_RESULTS = "scan_results_v8.csv"
+PORTFOLIO_FILE = os.path.join(ROOT, "portfolio.json")
+SCAN_RESULTS = os.path.join(ROOT, "scan_results_v8.csv")
 BENCHMARK = "^NSEI"
 V8_TARGET_HOLDINGS = 2
 HEALTH_THRESHOLD_SHARPE = 0.5  # Below this, Alpha is decaying

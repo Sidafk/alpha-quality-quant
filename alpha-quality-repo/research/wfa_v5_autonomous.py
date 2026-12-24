@@ -6,12 +6,15 @@ import os
 import warnings
 from datetime import datetime, timedelta
 
+# Repo root: data and output files live here no matter where you run from.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 warnings.filterwarnings('ignore')
 
 # ==========================================
 # 1. CONFIGURATION
 # ==========================================
-INPUT_FILE = "master_universe.txt"
+INPUT_FILE = os.path.join(ROOT, "master_universe.txt")
 BENCHMARK = "^NSEI"
 LOOKBACK_DAYS = 21
 WINDOWS_TO_TEST = [12, 24, 48, 60]  # The "Parameter Set"
@@ -175,7 +178,7 @@ def run_autonomous_wfa(prices):
 
 if __name__ == "__main__":
     # Reuse data from master universe
-    with open("master_universe.txt", 'r') as f:
+    with open(os.path.join(ROOT, "master_universe.txt"), 'r') as f:
         tickers = [line.strip() for line in f if line.strip()]
     if BENCHMARK not in tickers: tickers.append(BENCHMARK)
     
@@ -203,5 +206,5 @@ if __name__ == "__main__":
     plt.title('Walk-Forward Optimization: Adaptive Smoothing')
     plt.yscale('log')
     plt.grid(True)
-    plt.savefig('wfa_v5_results.png')
+    plt.savefig(os.path.join(ROOT, "wfa_v5_results.png"))
     print("Chart saved to 'wfa_v5_results.png'")

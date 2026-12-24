@@ -5,13 +5,16 @@ import warnings
 import os
 from datetime import datetime
 
+# Repo root: data and output files live here no matter where you run from.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 warnings.filterwarnings('ignore')
 
 # =====================
 # CONFIGURATION
 # =====================
-INPUT_FILE = "master_universe.txt"
-PORTFOLIO_FILE = "portfolio.json" # Optional: For tracking current holdings
+INPUT_FILE = os.path.join(ROOT, "master_universe.txt")
+PORTFOLIO_FILE = os.path.join(ROOT, "portfolio.json") # Optional: For tracking current holdings
 BENCHMARK = "^NSEI"
 LOOKBACK_DAYS = 21
 SMOOTHING_WINDOW = 48    # The V5 "Sweet Spot"
@@ -144,7 +147,7 @@ def main():
     res_df = res_df.sort_values(by="Alpha_Score", ascending=False)
     
     # Save CSV
-    res_df.to_csv("scan_results_v8.csv", index=False)
+    res_df.to_csv(os.path.join(ROOT, "scan_results_v8.csv"), index=False)
     
     print("\n" + "-"*60)
     print(f"TOP {TOP_N} CANDIDATES (Aggressive)")

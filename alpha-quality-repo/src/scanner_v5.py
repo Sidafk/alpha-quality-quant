@@ -4,12 +4,15 @@ import yfinance as yf
 import warnings
 import os
 
+# Repo root: data and output files live here no matter where you run from.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 warnings.filterwarnings('ignore')
 
 # =====================
 # CONFIGURATION
 # =====================
-INPUT_FILE = "master_universe.txt"
+INPUT_FILE = os.path.join(ROOT, "master_universe.txt")
 LOOKBACK_DAYS = 21
 REGRESSION_BENCHMARK = "^NSEI"  # Nifty 50
 MIN_HISTORY_BARS = 60
@@ -168,7 +171,7 @@ def main():
     results_df = pd.DataFrame(results)
     if not results_df.empty:
         results_df = results_df.sort_values(by="Alpha_Quality_Score", ascending=False)
-        results_df.to_csv("scan_results_v5.csv", index=False)
+        results_df.to_csv(os.path.join(ROOT, "scan_results_v5.csv"), index=False)
         
         print("\nTOP 10 PICKS (48-Day Smoothed):")
         print(results_df.head(10).to_string(index=False))

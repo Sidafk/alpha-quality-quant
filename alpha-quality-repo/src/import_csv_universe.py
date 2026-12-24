@@ -1,8 +1,11 @@
 import pandas as pd
 import os
 
-CSV_FILE = "ind_niftymidcap100list.csv"
-OUTPUT_FILE = "master_universe.txt"
+# Repo root: data and output files live here no matter where you run from.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+CSV_FILE = os.path.join(ROOT, "ind_niftymidcap100list.csv")
+OUTPUT_FILE = os.path.join(ROOT, "master_universe.txt")
 
 def import_csv():
     if not os.path.exists(CSV_FILE):

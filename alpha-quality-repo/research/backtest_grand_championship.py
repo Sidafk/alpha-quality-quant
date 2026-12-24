@@ -5,12 +5,15 @@ import matplotlib.pyplot as plt
 import os
 import warnings
 
+# Repo root: data and output files live here no matter where you run from.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 warnings.filterwarnings('ignore')
 
 # =====================
 # CONFIGURATION
 # =====================
-INPUT_FILE = "master_universe.txt"
+INPUT_FILE = os.path.join(ROOT, "master_universe.txt")
 BENCHMARK = "^NSEI"
 START_DATE = "2010-01-01"
 END_DATE = "2025-01-01"

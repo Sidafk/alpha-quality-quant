@@ -1,11 +1,15 @@
+import os
 import yfinance as yf
 import pandas as pd
 import warnings
 
+# Repo root: data and output files live here no matter where you run from.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 warnings.filterwarnings('ignore')
 
-INPUT_FILE = "master_universe.txt"
-OUTPUT_FILE = "master_universe.txt"
+INPUT_FILE = os.path.join(ROOT, "master_universe.txt")
+OUTPUT_FILE = os.path.join(ROOT, "master_universe.txt")
 MIN_LIQUIDITY_INR = 100_000_000 # ₹10 Crores daily volume
 
 def get_master_list():

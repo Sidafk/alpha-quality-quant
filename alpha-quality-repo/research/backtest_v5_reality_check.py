@@ -5,12 +5,15 @@ import matplotlib.pyplot as plt
 import os
 import warnings
 
+# Repo root: data and output files live here no matter where you run from.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 warnings.filterwarnings('ignore')
 
 # =====================
 # CONFIGURATION
 # =====================
-INPUT_FILE = "master_universe.txt"
+INPUT_FILE = os.path.join(ROOT, "master_universe.txt")
 BENCHMARK = "^NSEI"
 LOOKBACK_DAYS = 21
 SMOOTHING_WINDOW = 48
@@ -285,7 +288,7 @@ def main():
     plt.yscale('log')
     plt.legend()
     plt.grid(True)
-    plt.savefig('v5_reality_check.png')
+    plt.savefig(os.path.join(ROOT, "v5_reality_check.png"))
     print("Chart saved to 'v5_reality_check.png'")
 
 if __name__ == "__main__":

@@ -4,8 +4,11 @@ import os
 import yfinance as yf
 from datetime import datetime
 
-PORTFOLIO_FILE = "portfolio.json"
-HISTORY_FILE = "trade_history.csv"
+# Repo root: data and output files live here no matter where you run from.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+PORTFOLIO_FILE = os.path.join(ROOT, "portfolio.json")
+HISTORY_FILE = os.path.join(ROOT, "trade_history.csv")
 
 def load_portfolios():
     if not os.path.exists(PORTFOLIO_FILE):
@@ -81,21 +84,21 @@ def main():
     
     if choice == "1":
         strat = "v2_classic"
-        scan_file = "scan_results.csv" # V2 often uses the default name or explicitly scan_results_v2
-        if not os.path.exists(scan_file) and os.path.exists("scan_results_v2.csv"):
-            scan_file = "scan_results_v2.csv"
+        scan_file = os.path.join(ROOT, "scan_results.csv") # V2 often uses the default name or explicitly scan_results_v2
+        if not os.path.exists(scan_file) and os.path.exists(os.path.join(ROOT, "scan_results_v2.csv")):
+            scan_file = os.path.join(ROOT, "scan_results_v2.csv")
     elif choice == "2":
         strat = "v3_sortino"
-        scan_file = "scan_results_v3.csv"
+        scan_file = os.path.join(ROOT, "scan_results_v3.csv")
     elif choice == "3":
         strat = "v4_smooth"
-        scan_file = "scan_results_v4.csv"
+        scan_file = os.path.join(ROOT, "scan_results_v4.csv")
     elif choice == "4":
         strat = "v5_robust"
-        scan_file = "scan_results_v5.csv"
+        scan_file = os.path.join(ROOT, "scan_results_v5.csv")
     elif choice == "5":
         strat = "v6_ensemble"
-        scan_file = "scan_results_v6.csv"
+        scan_file = os.path.join(ROOT, "scan_results_v6.csv")
     else:
         print("Invalid choice.")
         return
