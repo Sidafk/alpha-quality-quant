@@ -73,3 +73,41 @@ the README says so, and these years are used up too.
   from 0.89 to 0.98. Gold is a separate asset, so criteria 1 to 4 are judged on the stock part alone, and the target
   for falls on the whole portfolio. The published evidence is mixed: Baur and McDermott (2010) find gold a safe haven
   for the US and the main European markets, but not for large emerging ones. The exam years decide.
+
+## The frozen design and how the exam is read
+
+Written before the exam was opened.
+
+**Strategy.** Four signals with equal weight, 50 holdings, sold below rank 100, four equal parts each rebalanced every
+20 sessions, Rs 1 crore, no overlay. Next to it, the same portfolio with 25% in gold, restored every 250 sessions.
+It starts at the last close of 1996 and ends on 30 June 2011.
+
+* Criteria 1 to 4 are judged on the stock part. The benchmark is the IIM Ahmedabad market return with dividends.
+* The p-value compares the information ratio against the equal-weight universe with the same figure on 200 synthetic
+  markets of the exam years, made as in round 1. The strategy is fixed, so there is no selection to repeat.
+* The deflated Sharpe ratio counts 158 tries: 148 of round 1 and 10 of round 2.
+* The target for falls is judged with gold. The others come from `alphaquality/ledger.py`, which shares no code with the
+  backtester. Flat fees are the depository charge per sale.
+* Costs and tax use today's rates for every year. Real costs before 2001 were higher, so results with double costs and
+  with 0.5% brokerage on each trade are shown as well.
+
+**What was seen of the exam years beforehand.** The number of eligible stocks, their traded value, and single stock-days
+while fixing data errors. No return of any portfolio, signal or index.
+
+**Exam data, as built** (`alphaquality/data/early.py`)
+
+* 4,154 sessions from November 1994 to June 2011. NSE stopped serving files before the last 420 days were fetched; these
+  come from a public copy of the same archive. On 3,806 days available from both, 3,787 files are identical byte for
+  byte and 19 differ by at most a few rows.
+* Until the end of 2001 series BE was a parallel market for electronic shares. EQ is used when a stock traded in both.
+* Splits and bonuses without a notice are found from the day's average price: before July 2001 any move beyond the
+  price limits of the time; later, a move beyond 28% that the first trade already shows.
+* Percentage dividends use the face value of that day. Few dividends are on record before 2005, which lowers the
+  strategy's return but not the benchmark's.
+* NSE's old list and its daily notices agree on 1,777 of the 1,796 splits, bonuses and dividends found in both.
+* Against Yahoo's adjusted prices (160 surviving companies, 428,381 stock-days) the median correlation is 0.994, and
+  0.6% of days differ by more than 2%. The larger gaps are mostly splits that Yahoo does not adjust for.
+* Gold is the monthly price in dollars times the daily rupee rate, less 1% a year, until India's first gold fund was
+  listed in March 2007, and that fund afterwards.
+* The market was far thinner: in most years up to 2002 the 300th stock traded Rs 1 to 3 lakh a day. Fewer than 500
+  stocks were eligible in several of those years. Nothing in the strategy is changed for that.

@@ -7,7 +7,7 @@ import pandas as pd
 import torch
 
 from .data.nse import RAW
-from .data.panel import SUSPENDED_AFTER, Panel
+from .data.panel import PANEL, SUSPENDED_AFTER, Panel
 from .engine import Market
 
 WRITE_OFF = -0.30     # a holding that stops trading for good keeps 70% of its last price
@@ -54,14 +54,20 @@ def index_total_returns(dates):
 
 def factors(dates):
     """IIM Ahmedabad daily factors as fractions, plus the risk-free rate extended to the last date."""
-    f = pd.read_csv(RAW / "iima_four_factor_daily.csv", parse_dates=["Date"], index_col="Date") / 100
-    f = f.reindex(pd.DatetimeIndex(dates))
+    every = pd.read_csv(RAW / "iima_four_factor_daily.csv", parse_dates=["Date"], index_col="Date") / 100
+    every = every[(every.index >= dates[0]) & (every.index <= dates[-1])]
+    f = every.reindex(pd.DatetimeIndex(dates))
+    # a day missing from our price files is part of the next session's return, here as well
+    session = pd.DatetimeIndex(dates[np.searchsorted(dates, every.index.to_numpy())])
+    for day in session[session != every.index].unique():
+        f.loc[day] = (1 + every[session == day]).prod() - 1
     f["RF"] = f["RF"].ffill()
     return f
 
 
-def load(device="cpu", dtype=torch.float32):
-    p = Panel()
+def load(device="cpu", dtype=torch.float32, folder=PANEL, index=True):
+    """Everything a backtest needs. Without `index`, the IIMA market return is the only benchmark."""
+    p = Panel(folder)
     pre, post = np.array(p.pre), np.array(p.post)
     traded, sell_ok, value = np.array(p.traded), np.array(p.sell_ok), np.array(p.value)
     T, N = traded.shape
@@ -85,7 +91,7 @@ def load(device="cpu", dtype=torch.float32):
         if t >= 20:
             adv[t:t + 5] = np.median(value[max(0, t - 125):t + 1], 0)
 
-    idx_ret = index_total_returns(p.dates)
+    idx_ret = index_total_returns(p.dates) if index else {k: np.full(T, np.nan) for k in INDEX}
     fac = factors(p.dates)
     market_iima = (fac["MF"] + fac["RF"]).to_numpy()
     # sessions without an index file, mostly before June 2012, use the IIMA market return

@@ -102,8 +102,8 @@ def read_actions(folder):
     return out
 
 
-def build(raw=RAW, folder=PANEL, workers=6):
-    files = sorted((raw / "bhav").rglob("*.zip"))
+def read_rows(files, folder, workers=6):
+    """Every share traded on every day, as one table."""
     folder.mkdir(parents=True, exist_ok=True)
     cache = folder / f"rows_{len(files)}_{files[-1].stem}.parquet"   # parsing is the slow part
     if cache.exists():
@@ -117,9 +117,24 @@ def build(raw=RAW, folder=PANEL, workers=6):
         for old in folder.glob("rows_*.parquet"):
             old.unlink()
         long.to_parquet(cache)
-    log = {"sessions": len(files), "rows": len(long)}
+    return long
 
-    changes = read_symbol_changes(raw / "symbolchange.csv")
+
+def build(raw=RAW, folder=PANEL, workers=6):
+    long = read_rows(sorted((raw / "bhav").rglob("*.zip")), folder, workers)
+    return assemble(long, read_symbol_changes(raw / "symbolchange.csv"), lambda names: read_actions(raw / "actions"), folder)
+
+
+def assemble(long, changes, notices, folder, known=(), widest=None, funds=()):
+    """Turn the table into aligned arrays with splits undone and dividends added.
+
+    notices   function of {symbol: company} returning {(symbol, ex_date): purposes or Actions}
+    known     (symbol, isin) pairs from other sources, used to follow a company through renames
+    widest    function of (dates, last close, sessions since then) returning the largest overnight move
+              that price limits allowed, and the days on which every share had such a limit
+    funds     further symbols that are not company shares
+    """
+    log = {"sessions": int(long["date"].nunique()), "rows": len(long)}
     # Equity shares only (ISIN INE....01), checked row by row: the same issuer can also list
     # rights entitlements, DVRs and bonds, and mixing their prices in creates fake crashes.
     # Files before mid-2011 have no ISIN, so there a symbol is judged by what it was later.
@@ -128,12 +143,12 @@ def build(raw=RAW, folder=PANEL, workers=6):
     never_equity = set(long.loc[full, "symbol"]) - set(long.loc[share, "symbol"])
     long = long[(share | ~full) & ~long["symbol"].isin(never_equity)]
     pairs = long[["symbol", "isin"]].drop_duplicates()
-    company = link_companies(list(pairs.itertuples(index=False, name=None)), changes)
+    company = link_companies([*pairs.itertuples(index=False, name=None), *known], changes)
     long = long.assign(company=long["symbol"].map(company))
     no_isin = long.groupby("company")["isin"].max().str.len() != 12
-    funds = [c for c in no_isin.index[no_isin]
+    named = [c for c in no_isin.index[no_isin]
              if any(k in str(c) for k in ("BEES", "ETF", "GOLD", "LIQUID", "NIFTY", "SENSEX"))]
-    long = long[~long["company"].isin(funds)]
+    long = long[~long["company"].isin(named) & ~long["symbol"].isin(funds)]
 
     dates = np.sort(long["date"].unique()).astype("datetime64[D]")
     names = np.sort(long["company"].unique())
@@ -169,12 +184,13 @@ def build(raw=RAW, folder=PANEL, workers=6):
 
     # corporate actions: `base` becomes the last close restated for whatever happened overnight
     vwap = np.clip(a["value"] / a["qty"], a["low"], a["high"])
+    level = a["open"] if widest is None else vwap      # the older files have stray first trades
     dividend = np.zeros(shape, np.float32)
     kept = {c: j for j, c in enumerate(names)}
     column = {s: kept[c] for s, c in company.items() if c in kept}
     counts = dict(split_or_bonus=0, rights_or_spin_off=0, dividend=0, not_seen_in_price=0)
     carried = np.zeros(shape, bool)
-    for (sym, day), purposes in read_actions(raw / "actions").items():
+    for (sym, day), purposes in notices(company).items():
         j = column.get(sym)
         if j is None or not dates[0] < day <= dates[-1]:
             continue
@@ -182,10 +198,10 @@ def build(raw=RAW, folder=PANEL, workers=6):
         if len(later) == 0:
             continue
         i = np.searchsorted(dates, day) + later[0]
-        prev, opened = base[i, j], a["open"][i, j]
+        prev, opened = base[i, j], level[i, j]
         if not prev > 0:
             continue
-        acts = [parse(p) for p in sorted(purposes)]
+        acts = [parse(p) for p in sorted(purposes)] if isinstance(purposes, set) else purposes
         if any(x.unpriced for x in acts):
             # the holder's value carries over at the day's average price: the part that left
             # (a right, a spun-off company) still belongs to them but has no price in the notice
@@ -206,11 +222,16 @@ def build(raw=RAW, folder=PANEL, workers=6):
     # gaps too large for any price band and not explained by a notice
     with np.errstate(invalid="ignore", divide="ignore"):
         jump = np.log((a["open"] + dividend) / base)
-    odd = traded & ~carried & (np.abs(jump) > LOG_GAP) & (gap <= SUSPENDED_AFTER)
+        if widest is None:
+            odd = np.abs(jump) > LOG_GAP
+        else:
+            limit, everyone = widest(dates, base, gap)
+            odd = (np.abs(np.log((vwap + dividend) / base)) > limit) & (everyone | (np.abs(jump) > limit))
+    odd &= traded & ~carried & (gap <= SUSPENDED_AFTER)
     simple = np.array([1.5, 2, 2.5, 3, 4, 5, 6, 10, 20, 0.1, 0.2, 0.5])
     jumps = []
     for i, j in zip(*np.nonzero(odd)):
-        opened = a["open"][i, j] + dividend[i, j]
+        opened = level[i, j] + dividend[i, j]
         r = base[i, j] / opened
         k = np.argmin(np.abs(np.log(r / simple)))
         split = abs(np.log(r / simple[k])) < 0.06

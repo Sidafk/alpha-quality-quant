@@ -1,9 +1,14 @@
 """Round 2: seven weaknesses, published fixes. The rules are in docs/PROTOCOL_ROUND2.md.
 
     python research/round2.py design      # one fix at a time on July 2011 to December 2026
+    python research/round2.py ledger      # tax, concentration and account size on the same years
+    python research/round2.py rehearse    # the exam code, tried out on years with known answers
+    python research/round2.py exam        # January 1997 to June 2011: runs once
 """
 import json
 import sys
+from dataclasses import replace
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -12,31 +17,36 @@ import torch
 import run
 from alphaquality import stats
 from alphaquality.costs import Costs
+from alphaquality.data.early import PANEL_EARLY, RAW_EARLY
 from alphaquality.engine import simulate
 from alphaquality.ledger import Arrays, replay, taxed_once
 from alphaquality.prepare import best_device, load
+from alphaquality.search import equal_weight, sharpe, synthetic_markets
 from alphaquality.signals import composite, ranking
 
 DESIGN = ("2011-07-01", "2026-12-24")
+EXAM = ("1997-01-01", "2011-06-30")
+GOLD = 0.25
 SWITCH_COST = 0.0035      # one-way cost of selling or rebuying the whole portfolio
 CHECK = 20                # sessions between looks at the overlay, and between rebalances of one tranche
 
 
-def blend(d, first, last, n=50, sell=100, every=CHECK, tranches=4, capital=1e7, costs=Costs()):
-    """Equal parts started a few sessions apart, each run as its own account."""
-    curves, turn, paid = [], 0.0, 0.0
+def blend(d, first, last, n=50, sell=100, every=CHECK, tranches=4, capital=1e7, costs=Costs(), market=None):
+    """Equal parts started a few sessions apart, each run as its own account.
+
+    With `market`, the same rules run on every synthetic market in it.
+    """
+    m, curves, turn, paid = market or d.market, [], 0.0, 0.0
     for k in range(tranches):
         days = [t - k * (every // tranches) for t in range(first + (every if k else 0), last + every, every)]
         days = [first] + [t for t in days if first < t < last]
-        order, count = ranking(composite(d.market.ret, d.nifty, d.member, days), d.member[days])
-        x, t, p = simulate(d.market, order[None][..., :sell + n], count[None], days, last, [(0, n)], [sell], costs,
-                           capital / tranches)
-        curves.append((1 + x[0, 0].double()).cumprod(0))
-        turn, paid = turn + float(t.sum()) / tranches, paid + float(p.sum()) / tranches
-    eq = torch.stack(curves).mean(0)
-    years = (last - first) / 252
-    daily = torch.cat([eq[:1], eq[1:] / eq[:-1]]) - 1
-    return daily.cpu().numpy(), dict(turnover=turn / years, cost=paid / years)
+        order, count = ranking(composite(m.ret, d.nifty, d.member, days), d.member[days])
+        x, t, p = simulate(m, order[:, None, :, :sell + n], count[:, None], days, last, [(0, n)], [sell], costs, capital / tranches)
+        curves.append((1 + x[:, 0].double()).cumprod(-1))
+        turn, paid = turn + float(t[0].sum()) / tranches, paid + float(p[0].sum()) / tranches
+    eq, years = torch.stack(curves).mean(0), (last - first) / 252
+    daily = torch.cat([eq[:, :1], eq[:, 1:] / eq[:, :-1]], 1) - 1
+    return (daily if market else daily[0]).cpu().numpy(), dict(turnover=turn / years, cost=paid / years)
 
 
 def exposure(daily, index, rf, kind, target=0.15, window=126, average=200, parts=1):
@@ -73,6 +83,21 @@ def gold_returns(d, first, last):
     g = g.reindex(pd.DatetimeIndex(d.dates[first: last + 1])).ffill()
     r = g.pct_change().to_numpy()[1:]
     return np.where(r < -0.9, (1 + r) * 100 - 1, r)
+
+
+def gold_in_rupees(d, first, last, fee=0.01):
+    """India's first gold fund from its listing in March 2007; before that the monthly gold price
+    times the daily rupee rate, less 1% a year for storage."""
+    days = pd.DatetimeIndex(d.dates[first: last + 1])
+    usd = pd.read_csv(RAW_EARLY / "gold_monthly.csv", index_col=0).iloc[:, 0]
+    usd.index = pd.PeriodIndex(usd.index, freq="M").to_timestamp("M").normalize()
+    inr = pd.to_numeric(pd.read_csv(RAW_EARLY / "usdinr.csv", index_col=0, parse_dates=True).iloc[:, 0], errors="coerce")
+    every = usd.index.union(inr.index).union(days)
+    level = np.exp(np.log(usd.reindex(every)).interpolate("time")) * inr.reindex(every).ffill()
+    before = level.reindex(days).pct_change().to_numpy()[1:] - fee / 252
+    g = pd.read_parquet(next(PANEL_EARLY.glob("rows_*.parquet")), filters=[("symbol", "==", "GOLDBEES")]).set_index("date")["close"]
+    fund = g.sort_index().reindex(days).ffill().pct_change().to_numpy()[1:]
+    return np.where(np.isfinite(fund), fund, before)
 
 
 def mix(a, b, share, every=250, cost=0.003):
@@ -129,17 +154,21 @@ def ledger(d, span=DESIGN, label="design"):
         lead = {y: np.prod(1 + r.daily[years == y]) / np.prod(1 + universe[years == y]) for y in np.unique(years)}
         rest = years != max(lead, key=lead.get)
         won = [np.prod(1 + r.daily[years == y]) > np.prod(1 + index[years == y]) for y in np.unique(years)]
+        no_flat_fee = replay(m, d.dates, bk, last, n, sell, capital=1e5, costs=replace(Costs(), dp_charge=0.0)).fees
         row = dict(cagr=year(r.daily), after_tax=year(after.daily), best5=sum(best[:5]) / sum(best), best10=sum(best[:10]) / sum(best),
                    stocks=len(best), lead_without_best_year=year(r.daily[rest]) - year(universe[rest]), years_won=f"{sum(won)} of {len(won)}",
                    days_held=float(np.median([x[2] - x[1] for x in r.trades])))
         for cap in (1e5, 1e6, 1e8, 1e9, 1e10):
             x = replay(m, d.dates, bk, last, n, sell, capital=cap)
             row[f"cagr_{cap:.0e}"], row[f"fees_{cap:.0e}"] = year(x.daily), x.fees / (len(x.daily) / 252)
+            row[f"sharpe_{cap:.0e}"] = stats.performance(x.daily, np.array(d.rf[first + 1: last + 1]))["sharpe"]
+        row["flat_fees_1e+05"] = row["fees_1e+05"] - no_flat_fee / (len(r.daily) / 252)
         out[name] = row
     out["market"] = dict(cagr=year(index), after_tax=taxed_once(index)); out["universe"] = dict(cagr=year(universe))
     (run.OUT / f"round2_ledger_{label}.json").write_text(json.dumps(out, indent=1, default=float))
     for k, v in out.items():
-        print(k, {a: (round(x, 3) if isinstance(x, float) else x) for a, x in v.items()})
+        print(k, {a: (round(float(x), 3) if isinstance(x, float) else x) for a, x in v.items()})
+    return out
 
 
 def design(d):
@@ -165,6 +194,74 @@ def design(d):
     (run.OUT / "round2_log.json").write_text(json.dumps(rows, indent=1, default=float))
 
 
+def luck(d, first, last, worlds, batch=4):
+    """Information ratio of the frozen strategy on markets where returns cannot be predicted."""
+    r, w = d.market.ret[0], d.member.float()
+    mk = (r * w).sum(1) / w.sum(1).clamp(min=1)
+    beta = ((r * mk[:, None]).mean(0) / mk.pow(2).mean()).clamp(0, 2.5)
+    rng, out = torch.Generator().manual_seed(1997), []
+    for _ in range(0, worlds, batch):
+        m = synthetic_markets(d.market, d.member, beta, rng, batch)
+        x = torch.as_tensor(blend(d, first, last, market=m)[0])
+        out += sharpe(x - equal_weight(m, d.member, first, last).cpu()).tolist()
+    return out
+
+
+def judge(d, span, gold, name, worlds):
+    """Everything the protocol asks for, in one run."""
+    first, last = run.window(d, span)
+    s = slice(first + 1, last + 1)
+    rf, market, gold = np.array(d.rf[s]), np.array(d.bench[s]), gold(d, first, last)
+    universe = equal_weight(d.market, d.member, first, last)[0].cpu().numpy()
+    design = np.load(run.OUT / "search_design.npz")["daily"]
+    trial = design.mean(1) / design.std(1, ddof=1)
+    log = [r["name"] for r in json.loads((run.OUT / "round2_log.json").read_text())]
+    tried = 148 + sum(n.startswith(("four", "the same", "plus")) for n in log)
+    bar = stats.expected_max_sharpe(trial.var(ddof=1), tried)
+    spec = json.loads((run.OUT / "search.json").read_text())["chosen"]
+    x, extra = blend(d, first, last)
+    old, old_extra = run.trade(d, *run.rule_orders(d, spec, first, last), last, spec)
+    curves = {"round 2": x, "round 2 with 25% gold": mix(x, gold, GOLD), "round 1": old, "universe": universe,
+              "market": market, "market with 25% gold": mix(market, gold, GOLD), "gold": gold}
+    rows = {k: report(d, v, first, last, k, dict(dsr=stats.probabilistic_sharpe(v - rf, bar), ir_universe=float(sharpe(torch.as_tensor(v - universe))),
+                                                 **{"round 2": extra, "round 1": old_extra}.get(k, {}))) for k, v in curves.items()}
+    for k, c in (("double costs", replace(Costs(), stt=0.002, stamp=0.0003, half_spread=0.001, impact=2.0)), ("0.5% brokerage", replace(Costs(), brokerage=0.005))):
+        rows[k] = report(d, *(lambda y, e: (y, first, last, k, e))(*blend(d, first, last, costs=c)))
+    books_ = ledger(d, span, name)
+    fake = luck(d, first, last, worlds)
+    p = run.p_value(fake, rows["round 2"]["ir_universe"])
+    mine, theirs, held = rows["round 2"], rows["market"], books_["round 2"]
+    tests = {"Sharpe above the market": mine["sharpe"] > theirs["sharpe"], "four-factor alpha t above 2": mine["alpha_t"] > 2,
+             "whole-process p below 5%": p < 0.05, "deflated Sharpe above 0.95": mine["dsr"] > 0.95}
+    targets = {"best five stocks below 20% of the gain": held["best5"] < 0.20, "ahead of all stocks without the best year": held["lead_without_best_year"] > 0,
+               "worst fall at most two thirds of the market's": rows["round 2 with 25% gold"]["max_dd"] >= theirs["max_dd"] * 2 / 3,
+               "after tax, ahead of the index after tax": held["after_tax"] > books_["market"]["after_tax"],
+               "Sharpe above the market with Rs 100 crore": held["sharpe_1e+09"] > theirs["sharpe"], "flat fees below 1% with Rs 1 lakh": held["flat_fees_1e+05"] < 0.01}
+    print(f"p-value {p:.3f} ({worlds} synthetic markets), {tried} tries, Sharpe expected from luck {bar * 252 ** 0.5:.2f}")
+    print({k: bool(v) for k, v in tests.items()}, {k: bool(v) for k, v in targets.items()}, sep="\n")
+    years = d.dates[s].astype("datetime64[Y]").astype(int) + 1970
+    yearly = {int(y): {k: float(np.prod(1 + v[years == y]) - 1) for k, v in curves.items()} for y in np.unique(years)}
+    np.savez_compressed(run.OUT / f"{name}_curves.npz", dates=d.dates[s], **curves)
+    run.save(name, dict(opened=str(date.today()), commit=run.git("rev-parse", "HEAD"), rows=rows, tests={k: bool(v) for k, v in tests.items()},
+                        targets={k: bool(v) for k, v in targets.items()}, p_value=p, tries=tried, sharpe_from_luck=bar * 252 ** 0.5, synthetic=fake, yearly=yearly))
+
+
+def rehearse():
+    judge(load(best_device()), DESIGN, gold_returns, "round2_rehearsal", 8)
+
+
+def exam():
+    """The one-time test. It does not run twice, and only on committed code."""
+    if (run.OUT / "round2_exam.json").exists():
+        sys.exit("The exam has already been opened; see results/round2_exam.json.")
+    if run.git("status", "--porcelain", "--", "alphaquality", "research", "docs", "results"):
+        sys.exit("Commit the design first, so that the record shows it was fixed before the test.")
+    judge(load(best_device(), folder=PANEL_EARLY, index=False), EXAM, gold_in_rupees, "round2_exam", 200)
+
+
 if __name__ == "__main__":
-    data = load(best_device())
-    {"design": design, "ledger": ledger}[sys.argv[1]](data)
+    stage = sys.argv[1]
+    if stage in ("design", "ledger"):
+        {"design": design, "ledger": ledger}[stage](load(best_device()))
+    else:
+        {"rehearse": rehearse, "exam": exam}[stage]()

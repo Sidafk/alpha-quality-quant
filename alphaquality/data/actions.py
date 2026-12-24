@@ -19,6 +19,7 @@ _SPLIT = re.compile(
 )
 _RIGHTS = re.compile(r"R(?:IGHT|GHT|HT|H)S?[^0-9/]*\d+\s*:\s*\d+")
 _SPIN_OFF = re.compile(r"DE-?MERG|\bSCH(?:EME|M)?\b|ARRANG|SPIN|HIVE|REDUC|RED(?:N|TN|CTN)\b")
+_PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*%")          # the dot in "DIV.170%" is an abbreviation
 _RUPEES = re.compile(r"(RS|(?<!A)RE|INR|₹)(\.?)\s*" + NUM)   # (?<!A) skips "SHARE"
 
 
@@ -35,8 +36,11 @@ def _amount(unit, dot, number):
     return float("0." + number) if unit == "RE" and dot and value > 1 and "." not in number else value
 
 
-def parse(purpose):
-    """Read one PURPOSE string. Unrecognised text returns a no-op Action."""
+def parse(purpose, face=None):
+    """Read one PURPOSE string. Unrecognised text returns a no-op Action.
+
+    `face` is the share's face value on that day. Older notices quote dividends as a percentage of it.
+    """
     text = re.sub(r"\s+", " ", str(purpose).upper().replace("/-", " ")).strip()
 
     # Rights issues: the notice leaves out the face value, so the issue price is unknown.
@@ -54,4 +58,12 @@ def parse(purpose):
     if re.search(r"DIV|DVD", text):
         rest = _BONUS.sub(" ", _SPLIT.sub(" ", text))
         dividend = sum(_amount(*x) for x in _RUPEES.findall(rest))
+        if face and not dividend:
+            dividend = sum(map(float, _PERCENT.findall(rest))) / 100 * face
     return Action(ratio, dividend)
+
+
+def old_face_value(purpose):
+    """The face value before a split, or None if the notice is about something else."""
+    m = _SPLIT.search(re.sub(r"\s+", " ", str(purpose).upper().replace("/-", " ")))
+    return float(m[1]) if m else None

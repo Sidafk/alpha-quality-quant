@@ -53,3 +53,18 @@ def test_a_flat_stretch_in_the_index_only_affects_windows_that_contain_it():
     broken[100:140] = 0.0
     days = [250, 300, 399]
     torch.testing.assert_close(v8_score(ret, broken, days), v8_score(ret, mkt, days))
+
+
+def test_round_two_signals_match_their_definitions():
+    from alphaquality.signals import calm, near_high, percentile, up_days
+    g = torch.Generator().manual_seed(5)
+    ret, t = torch.randn(1, 300, 6, generator=g, dtype=torch.float64) * 0.02, 290
+    price = (1 + ret[0]).cumprod(0)
+    window = price[t - 252: t + 1]                                       # the level before the first return counts too
+    assert torch.allclose(near_high(ret, [t])[0, 0], (price[t] / window.amax(0)).log())
+    past = ret[0, t - 251: t - 20]                                       # twelve months, without the latest one
+    assert past.shape[0] == 231
+    assert torch.allclose(up_days(ret, [t])[0, 0], ((past > 0).double().mean(0) - (past < 0).double().mean(0)))
+    assert torch.allclose(calm(ret, [t])[0, 0], -ret[0, t - 251: t + 1].std(0))
+    rank = percentile(torch.tensor([[3.0, 1.0, 2.0, 9.0]]), torch.tensor([[True, True, True, False]]))
+    assert rank[0, :3].tolist() == [1.0, 0.0, 0.5] and torch.isnan(rank[0, 3])
