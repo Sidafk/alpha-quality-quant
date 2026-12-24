@@ -9,6 +9,19 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 PORTFOLIO_FILE = os.path.join(ROOT, "portfolio.json")
 HISTORY_FILE = os.path.join(ROOT, "trade_history.csv")
+TOP_N = 2
+
+ALL_STRATS = ["v2_classic", "v3_sortino", "v4_smooth", "v5_robust", "v6_ensemble", "v8_final"]
+
+
+def select_targets(scan_df, n=TOP_N):
+    """Top-n symbols from a scan, skipping any that failed the momentum gate.
+
+    Scans that have no Gate_Pass column (v2-v6) are taken as ranked.
+    """
+    if "Gate_Pass" in scan_df.columns:
+        scan_df = scan_df[scan_df["Gate_Pass"] == "PASS"]
+    return scan_df.head(n)["Symbol"].tolist()
 
 def load_portfolios():
     if not os.path.exists(PORTFOLIO_FILE):
@@ -17,7 +30,8 @@ def load_portfolios():
             "v3_sortino": {"holdings": {}, "cash": 100000.0, "initial_capital": 100000.0},
             "v4_smooth": {"holdings": {}, "cash": 100000.0, "initial_capital": 100000.0},
             "v5_robust": {"holdings": {}, "cash": 100000.0, "initial_capital": 100000.0},
-            "v6_ensemble": {"holdings": {}, "cash": 100000.0, "initial_capital": 100000.0}
+            "v6_ensemble": {"holdings": {}, "cash": 100000.0, "initial_capital": 100000.0},
+            "v8_final": {"holdings": {}, "cash": 100000.0, "initial_capital": 100000.0}
         }
     
     with open(PORTFOLIO_FILE, 'r') as f:
@@ -25,9 +39,7 @@ def load_portfolios():
     
     # MIGRATION LOGIC: Check if old structure (direct keys are stocks)
     migrated = False
-    all_strats = ["v2_classic", "v3_sortino", "v4_smooth", "v5_robust", "v6_ensemble"]
-    
-    for strat in all_strats:
+    for strat in ALL_STRATS:
         if strat not in pfs:
             pfs[strat] = {"holdings": {}, "cash": 100000.0, "initial_capital": 100000.0}
             migrated = True
@@ -75,6 +87,7 @@ def get_current_prices(tickers):
 
 def main():
     print("\n=== PORTFOLIO MANAGER (Dynamic Cash) ===")
+    print("8. V8 Final (production model)")
     print("1. V2 Classic")
     print("2. V3 Sortino")
     print("3. V4 Smoothed")
@@ -82,7 +95,10 @@ def main():
     print("5. V6 Ensemble")
     choice = input("Select Portfolio to Manage: ").strip()
     
-    if choice == "1":
+    if choice == "8":
+        strat = "v8_final"
+        scan_file = os.path.join(ROOT, "scan_results_v8.csv")
+    elif choice == "1":
         strat = "v2_classic"
         scan_file = os.path.join(ROOT, "scan_results.csv") # V2 often uses the default name or explicitly scan_results_v2
         if not os.path.exists(scan_file) and os.path.exists(os.path.join(ROOT, "scan_results_v2.csv")):
@@ -109,7 +125,7 @@ def main():
         return
     
     scan_df = pd.read_csv(scan_file)
-    top_picks = scan_df.head(2)['Symbol'].tolist()
+    top_picks = select_targets(scan_df)
     print(f"\n🎯 Target Portfolio ({strat}): {top_picks}")
     
     # 2. Load Portfolio & Cash
@@ -166,7 +182,7 @@ def main():
                 holdings_val += price * holdings[h]['qty']
         
         total_equity = cash + holdings_val
-        target_allocation = total_equity / 2 # 50% allocation per stock
+        target_allocation = total_equity / TOP_N # equal weight per stock
         
         print(f"\n📊 Rebalancing Calc:")
         print(f"   Total Equity: ₹{total_equity:,.2f}")

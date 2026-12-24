@@ -33,7 +33,7 @@ def get_live_prices(tickers):
         return {}
 
 def show_comparison(pfs):
-    strategies = ["v2_classic", "v3_sortino", "v4_smooth", "v5_robust", "v6_ensemble"]
+    strategies = ["v8_final", "v2_classic", "v3_sortino", "v4_smooth", "v5_robust", "v6_ensemble"]
     all_tickers = []
     
     # 1. Collect all tickers
@@ -90,6 +90,7 @@ def main():
         pfs = json.load(f)
 
     print("\n=== SELECT DASHBOARD ===")
+    print("8. V8 Final (production model)")
     print("1. V2 Classic")
     print("2. V3 Sortino")
     print("3. V4 Smoothed")
@@ -102,7 +103,9 @@ def main():
         show_comparison(pfs)
         return
     
-    if choice == "1":
+    if choice == "8":
+        strat = "v8_final"
+    elif choice == "1":
         strat = "v2_classic"
     elif choice == "2":
         strat = "v3_sortino"

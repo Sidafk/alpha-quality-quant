@@ -3,11 +3,14 @@ import numpy as np
 import yfinance as yf
 import json
 import os
+import sys
 import warnings
 from datetime import datetime, timedelta
 
 # Repo root: data and output files live here no matter where you run from.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "src"))
+from manager import select_targets  # same gate-aware selection the manager trades on
 
 warnings.filterwarnings('ignore')
 
@@ -58,9 +61,12 @@ def main():
     with open(PORTFOLIO_FILE, 'r') as f:
         pfs = json.load(f)
     
-    # We'll monitor v5_robust as the closest proxy for V8 for now, 
-    # or look for a 'v8' key if you've added it.
-    strat_key = "v5_robust" if "v5_robust" in pfs else list(pfs.keys())[0]
+    # Monitor the V8 account; older portfolio files without one fall back to v5.
+    if "v8_final" in pfs:
+        strat_key = "v8_final"
+    else:
+        strat_key = "v5_robust" if "v5_robust" in pfs else list(pfs.keys())[0]
+        print(f"[!] No v8_final account yet (run Manage Portfolio once); monitoring {strat_key}.")
     live_holdings = pfs[strat_key].get("holdings", {})
     cash = pfs[strat_key].get("cash", 0)
     
@@ -70,7 +76,7 @@ def main():
         theoretical_picks = []
     else:
         scan_df = pd.read_csv(SCAN_RESULTS)
-        theoretical_picks = scan_df['Symbol'].head(V8_TARGET_HOLDINGS).tolist()
+        theoretical_picks = select_targets(scan_df, V8_TARGET_HOLDINGS)
 
     # 3. Analyze Drift
     current_symbols = list(live_holdings.keys())
