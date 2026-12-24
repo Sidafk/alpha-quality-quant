@@ -20,6 +20,8 @@ return.
 | All 500 stocks, equal weight, before costs | 21.6% | 0.82 | −42% | −2.4% (−1.57) |
 | Nifty 500 with dividends | 14.9% | 0.59 | −38% | −1.3% (−0.70) |
 
+Alphas run to 30 September 2026, where the factor data ends.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/charts/strategy-dark.svg">
   <img alt="Growth of Rs 1 in the strategy, the Nifty 500 and an equal-weight portfolio, 2011 to 2026" src="docs/charts/strategy-light.svg">
@@ -114,7 +116,7 @@ Holdout results by portfolio size, after costs:
   Splits, bonuses, dividends, rights issues and spin-offs come from NSE's own notices, and the result is
   cross-checked against Yahoo: 0.09% of 325,752 stock-days differ by more than 1%.
 * **Engine.** Strategies and markets are simulated together as one tensor program, on an NVIDIA or Intel GPU or a
-  CPU. A laptop's integrated GPU runs about 60 backtests of 15 years each per second, which makes it practical to
+  CPU. A laptop's integrated GPU runs more than 50 backtests of 15 years each per second, which makes it practical to
   repeat the whole search on 200 synthetic markets.
 * **Trading rules.** Orders fill at the next day's average price. Stocks locked at a circuit limit cannot be traded.
   Costs include STT, stamp duty, exchange fees, GST, depository charges, spread and market impact.
@@ -143,6 +145,8 @@ python research/charts.py
 Two more files go into `data/raw/`: `iima_four_factor_daily.csv`, the daily four-factor file from the
 [IIM Ahmedabad data library](https://faculty.iima.ac.in/iffm/Indian-Fama-French-Momentum/), and NSE's
 [list of renamed companies](https://nsearchives.nseindia.com/content/equities/symbolchange.csv).
+
+The `holdout` stage refuses to run twice. To repeat it, delete `results/holdout.json` and commit first.
 
 ## What is where
 

@@ -58,7 +58,8 @@ tensors. The same code runs on NVIDIA and Intel GPUs and on a CPU.
   of the excess.
 * Costs per trade: 0.1% STT on both sides, 0.015% stamp duty on purchases, exchange and SEBI fees with GST,
   Rs 15.34 per stock sold, half a spread of 5 bp, and impact of one daily volatility times the square root of
-  the order's share of median daily traded value. Today's rates are applied to every year.
+  the order's share of median daily traded value. A sale never costs more than it raises. Today's rates are
+  applied to every year.
 * A stock that stops trading for 21 sessions is marked down 30%, in line with Shumway (1997).
 
 ## 4. Learned rankings
