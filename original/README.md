@@ -1,3 +1,6 @@
+> This is the original project. The rebuilt study, on data that includes companies that failed, is in the
+> [main README](../README.md). It replaces the results below.
+
 # Alpha Quality: Quantitative Midcap Strategy
 
 A Python-based quantitative research project and automated trading pipeline focused on isolating high-consistency excess returns (Alpha) in the Indian Midcap equity market.

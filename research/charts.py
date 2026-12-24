@@ -103,9 +103,10 @@ def audit(t):
     lo, hi = min(fake.min(), real) - 0.1, max(fake.max(), real) + 0.25
     ax.hist(fake, bins=np.arange(np.floor(lo * 10) / 10, hi, 0.1), color=t["s1"], edgecolor=t["surface"], linewidth=2)
     top = ax.get_ylim()[1]
-    ax.vlines(real, 0, top * 0.9, color=t["ink"], lw=2)
+    ax.set_ylim(0, top * 1.14)
+    ax.vlines(real, 0, top * 1.04, color=t["ink"], lw=2)
     side = "right" if real > (lo + hi) / 2 else "left"
-    ax.text(real, top * 0.93, f"real market: {real:.2f} (p = {h['p_value']:.3f})", ha=side, fontsize=9.8, color=t["ink"])
+    ax.text(real, top * 1.06, f"real market: {real:.2f} (p = {h['p_value']:.3f})", ha=side, fontsize=9.8, color=t["ink"])
     ax.grid(axis="y", color=t["grid"], lw=0.8)
     ax.set_xlabel("Information ratio against the equal-weight universe, 2020 to 2026", fontsize=9.5, color=t["soft"])
     title(ax, t, f"The same search on {len(fake)} markets where nothing can be predicted", "Number of synthetic markets, by the result of the strategy the search picked")
@@ -139,7 +140,7 @@ def variants(t):
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    plt.rcParams.update({"font.family": ["Inter", "Noto Sans", "Liberation Sans", "DejaVu Sans"], "svg.hashsalt": "alpha", "svg.fonttype": "path"})
+    plt.rcParams.update({"font.family": ["Noto Sans", "Liberation Sans", "DejaVu Sans"], "svg.hashsalt": "alpha", "svg.fonttype": "path"})
     for draw in (strategy, original, audit, variants):
         for mode, theme in THEMES.items():
             fig = draw(theme)
