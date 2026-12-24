@@ -4,6 +4,7 @@ The rules are in docs/PROTOCOL_ROUND2.md.
     python research/transformer.py rehearse   # 2020 to 2026, where the answer is known
     python research/transformer.py exam       # January 2000 to June 2011: runs once
 """
+import gc
 import json
 import sys
 import time
@@ -16,7 +17,7 @@ import torch
 
 import round2
 import run
-from alphaquality import stats
+from alphaquality import learn, stats
 from alphaquality.costs import FREE, Costs
 from alphaquality.data.early import PANEL_EARLY
 from alphaquality.learn import SEEDS, yearly_rankings
@@ -31,6 +32,14 @@ CASES = {"after costs": {}, "before costs": dict(costs=FREE),
          "Rs 10 lakh": dict(capital=1e6), "Rs 10 crore": dict(capital=1e8), "Rs 100 crore": dict(capital=1e9)}
 
 
+def free(x=None):
+    """Hand unused GPU memory back: on a laptop it is the same memory that everything else runs in."""
+    gc.collect()
+    if torch.xpu.is_available():
+        torch.xpu.empty_cache()
+    return x
+
+
 def luck(d, years, since, spec, nets, worlds, begin):
     """Information ratio of the trained networks on markets where returns cannot be predicted."""
     r, w = d.market.ret[0], d.member.float()
@@ -38,6 +47,7 @@ def luck(d, years, since, spec, nets, worlds, begin):
     beta = ((r * mk[:, None]).mean(0) / mk.pow(2).mean()).clamp(0, 2.5)
     rng, out = torch.Generator().manual_seed(2000), []
     for _ in range(worlds):
+        free()
         fake = SimpleNamespace(**{**vars(d), "market": synthetic_markets(d.market, d.member, beta, rng, 1)})
         days, order, count, end, _ = yearly_rankings(fake, "transformer", years, spec["step"], since, nets)
         x = run.trade(fake, days, order, count, end, spec)[0]
@@ -50,10 +60,12 @@ def luck(d, years, since, spec, nets, worlds, begin):
 def judge(d, years, since, begin, name, worlds):
     """The transformer next to the round 2 strategy: same days, same costs, same taxes."""
     spec, t0 = json.loads((run.OUT / "search.json").read_text())["chosen"], time.time()
-    nets = []
-    days, order, count, end, ic = yearly_rankings(d, "transformer", years, spec["step"], since, nets)
+    kept = run.ROOT / "data" / f"{name}_networks.pt"       # training takes long: a crash later on must not repeat it
+    nets = [torch.load(kept, weights_only=False)] if kept.exists() else []
+    days, order, count, end, ic = free(yearly_rankings(d, "transformer", years, spec["step"], since, nets))
+    torch.save(nets[0], kept)
     print(f"{len(years)} yearly refits of {SEEDS} networks: {time.time() - t0:.0f}s on {d.market.pre.device}", flush=True)
-    again = yearly_rankings(d, "transformer", years, spec["step"], since, nets)[1]
+    again = free(yearly_rankings(d, "transformer", years, spec["step"], since, nets)[1])
     print(f"kept networks give the same rankings: {float((again == order).float().mean()):.2%}", flush=True)
     first, n, sell = days[0], spec["holdings"], spec["holdings"] * spec["band"]
     begin = d.day(begin) - 1                        # round 2 is one continuous portfolio, read from `first` on
@@ -61,15 +73,15 @@ def judge(d, years, since, begin, name, worlds):
     rf, market = np.array(d.rf[s]), np.array(d.bench[s])
     universe = equal_weight(d.market, d.member, begin, end)[0].cpu().numpy()[past:]
     x, extra = run.trade(d, days, order, count, end, spec)
-    learned = {k: run.trade(d, days, order, count, end, spec, **kw)[0] for k, kw in CASES.items()}
-    frozen = {k: round2.blend(d, begin, end, **kw)[0][past:] for k, kw in CASES.items()}
+    learned = {k: free(run.trade(d, days, order, count, end, spec, **kw)[0]) for k, kw in CASES.items()}
+    frozen = {k: free(round2.blend(d, begin, end, **kw)[0][past:]) for k, kw in CASES.items()}
     m = Arrays(d.market)
     mine = [[(t, o[:min(int(c), sell + n)].tolist()) for t, o, c in zip(days, order.cpu(), count.cpu())]]
-    theirs = round2.books(d, begin, end)
+    theirs = free(round2.books(d, begin, end))
     for k, tax in (("ledger", False), ("after tax", True)):
         learned[k] = replay(m, d.dates, mine, end, n, sell, tax=tax).daily
         frozen[k] = replay(m, d.dates, theirs, end, 50, 100, tax=tax).daily[past:]
-    old = run.trade(d, *run.rule_orders(d, spec, begin, end), end, spec, since=first)[0]
+    old = free(run.trade(d, *run.rule_orders(d, spec, begin, end), end, spec, since=first)[0])
 
     design = np.load(run.OUT / "search_design.npz")["daily"]
     bar = stats.expected_max_sharpe((design.mean(1) / design.std(1, ddof=1)).var(ddof=1), TRIES)
@@ -108,7 +120,8 @@ def judge(d, years, since, begin, name, worlds):
 
 
 def rehearse():
-    judge(load(best_device()), range(2020, 2027), "2011-02-01", round2.DESIGN[0], "transformer_rehearsal", 10)
+    learn.AT_ONCE = 35                              # all networks together, as in round 1: must match it day by day
+    judge(load(best_device()), range(2020, 2027), "2011-02-01", round2.DESIGN[0], "transformer_rehearsal", 3)
 
 
 def exam():

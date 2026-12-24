@@ -12,6 +12,7 @@ from .signals import compound, ranking, regression_scores, v8_score
 
 # Fixed before any result was seen, and not tuned.
 HORIZON, WEEK, WIDTH, HEADS, SEEDS, EPOCHS, LR, DECAY, RIDGE = 21, 5, 32, 2, 5, 25, 2e-3, 1e-4, 1e-2
+AT_ONCE = 20            # networks in the GPU's memory at a time: this only changes the rounding of the result
 
 
 def features(d, days):
@@ -127,17 +128,29 @@ def walk_forward(data, train, model, device, seed=0, batch=4, epochs=EPOCHS, net
     fit, check = (z.repeat_interleave(SEEDS, 0).to(device) for z in (fit, check))
     net = Net(folds * SEEDS, X.shape[-1], model == "transformer").to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=LR, weight_decay=DECAY)
+    for w in net.parameters():
+        w.grad = torch.zeros_like(w)
     best, kept = torch.full((folds * SEEDS,), -9.0, device=device), [w.detach().clone() for w in net.parameters()]
-    look = check.any(0).nonzero()[:, 0]
+    look, parts = check.any(0).nonzero()[:, 0], torch.arange(folds * SEEDS, device=device).split(AT_ONCE)
+
+    def some(e, b):                                         # the networks e on the dates b
+        mine = {k: w[int(e[0]): int(e[-1]) + 1] for k, w in net.named_parameters()}
+        return torch.func.functional_call(net, mine, (X[b], mask[b]))
+
+    def everyone(dates):
+        return torch.cat([torch.cat([some(e, b) for b in dates.split(batch)], 1) for e in parts])
+
     for _ in range(epochs):
         for b in pool[torch.randperm(len(pool))].split(batch):
             b = b.to(device)
-            loss = -(ic(net(X[b], mask[b]), y[b], mask[b]) * fit[:, b]).sum() / batch
-            opt.zero_grad()
-            loss.backward()
+            opt.zero_grad(set_to_none=False)
+            for e in parts:
+                u = b[fit[e][:, b].any(0)]                  # leave out dates that none of these networks may learn from
+                if len(u):
+                    (-(ic(some(e, u), y[u], mask[u]) * fit[e][:, u]).sum() / batch).backward()
             opt.step()
         with torch.no_grad():
-            p = torch.cat([net(X[b], mask[b]) for b in look.split(batch)], 1)
+            p = everyone(look)
             score = (ic(p, y[look], mask[look]) * check[:, look]).sum(1) / check.sum(1)
             better = score > best
             best = torch.where(better, score, best)
@@ -146,7 +159,7 @@ def walk_forward(data, train, model, device, seed=0, batch=4, epochs=EPOCHS, net
     with torch.no_grad():
         for w, k in zip(net.parameters(), kept):
             w.copy_(k)
-        p = torch.cat([net(X[b], mask[b]) for b in torch.arange(K, device=device).split(batch)], 1)
+        p = everyone(torch.arange(K, device=device))
         z = torch.stack([ranks(k, mask) for k in p.view(folds, SEEDS, K, -1).unbind(1)], 1).mean(1).cpu()
     return (z, net) if nets else z                          # the average of the seeds' rankings
 
