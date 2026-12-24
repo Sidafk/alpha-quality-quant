@@ -30,6 +30,12 @@ OUT = os.path.join(ROOT, "research", "output")
 BENCHES = {"^NSEI": "Nifty 50", "^NSEMDCP50": "Nifty Midcap 50"}
 DATA_START = "2008-01-01"
 
+# Rough discount-broker costs (unverified estimate, check your broker's
+# contract notes): STT 0.1% each side plus stamp/exchange on buys, zero
+# brokerage, 0.05% slippage, and sale proceeds reusable the same day.
+LOW_FEES = dict(fee_buy=0.0012, fee_sell_profit=0.0011, fee_sell_loss=0.0011,
+                slippage=0.0005, settlement_days=0)
+
 
 def load_prices(refresh=False):
     if os.path.exists(CACHE) and not refresh:
@@ -75,6 +81,7 @@ def main():
     scores, mom = E.signals(m, base)
     variants = [
         ("V8 as traded: 1-day lag, fees, T+1, circuit locks", base),
+        ("  lower-fee estimate, T+0 (see LOW_FEES)", E.Config(**LOW_FEES)),
         ("  frictionless (no fees/slippage, T+0)", base.frictionless()),
         ("  same-day signal (lag 0)", E.Config(signal_lag=0)),
         ("  ignore circuit locks", E.Config(block_locked=False)),
@@ -99,13 +106,16 @@ def main():
     table.to_csv(os.path.join(OUT, "v8_variants.csv"))
 
     if not args.no_wfa:
-        print("\nWalk-forward (V8 rules, as traded): smoothing chosen from 12/24/48/60d each quarter")
-        eq_w, tr_w, chosen = E.walk_forward(m, base, args.start, end, log=lambda *_: None)
-        wm = E.metrics(eq_w, tr_w, bench_px["^NSEMDCP50"])
-        print(pd.Series(wm).to_string())
-        print("Windows chosen:", [w for _, w in chosen])
-        pd.Series(wm).to_csv(os.path.join(OUT, "v8_walk_forward.csv"))
-        curves["walk-forward"] = eq_w
+        print("\nWalk-forward (V8 rules): smoothing re-chosen from 12/24/48/60d every quarter")
+        wrows = []
+        for name, cfg in [("original fees, T+1", base), ("lower-fee estimate, T+0", E.Config(**LOW_FEES))]:
+            eq_w, tr_w, chosen = E.walk_forward(m, cfg, args.start, end, log=lambda *_: None)
+            wrows.append({"Walk-forward": name, **E.metrics(eq_w, tr_w, bench_px["^NSEMDCP50"]),
+                          "windows": " ".join(str(w) for _, w in chosen)})
+            curves[f"walk-forward, {name}"] = eq_w
+        wt = pd.DataFrame(wrows).set_index("Walk-forward")
+        print(wt.drop(columns=["start", "end", "windows"]).round(2).to_string())
+        wt.to_csv(os.path.join(OUT, "v8_walk_forward.csv"))
 
     try:
         import matplotlib
