@@ -16,11 +16,9 @@ warnings.filterwarnings('ignore')
 from universe import universe_file
 INPUT_FILE = universe_file()
 PORTFOLIO_FILE = os.path.join(ROOT, "portfolio.json") # Optional: For tracking current holdings
-BENCHMARK = "^NSEI"
-LOOKBACK_DAYS = 21
-SMOOTHING_WINDOW = 48    # The V5 "Sweet Spot"
-MOMENTUM_GATE_PCT = -0.05 # Reject if 10-day return is worse than -5%
-TOP_N = 2                 # The Winner (Aggressive)
+# Strategy parameters live in alpha_score.py, shared with the backtests.
+from alpha_score import (BENCHMARK, LOOKBACK_DAYS, SMOOTHING_WINDOW, MOMENTUM_GATE_PCT,
+                         TOP_N, window_score, smoothed_scores, momentum)
 
 # =====================
 # HELPER FUNCTIONS
@@ -37,18 +35,9 @@ def get_stock_list():
     return list(set(stocks))
 
 def calculate_sortino_alpha_score(stock_ret, bench_ret):
-    try:
-        if len(stock_ret) < 10: return -999
-        beta, alpha = np.polyfit(bench_ret, stock_ret, 1)
-        expected = alpha + beta * bench_ret
-        residuals = stock_ret - expected
-        downside = residuals.copy()
-        downside[downside > 0] = 0 
-        down_vol = np.std(downside)
-        if down_vol > 0: return alpha / down_vol
-        else: return alpha / 0.0001
-    except:
-        return -999
+    """Kept for compatibility; -999 if the score cannot be computed."""
+    score = window_score(stock_ret, bench_ret)
+    return -999 if np.isnan(score) else score
 
 # =====================
 # MAIN ENGINE
@@ -85,54 +74,26 @@ def main():
     results = []
     
     returns = prices.pct_change()
-    bench_ret = returns[BENCHMARK].dropna()
-    
-    # Pre-calculate data needed for loop
-    # Slice last part to speed up
-    analysis_slice = returns.tail(LOOKBACK_DAYS + SMOOTHING_WINDOW + 10)
-    bench_slice = bench_ret.loc[analysis_slice.index]
-    
+    final_scores = smoothed_scores(returns).iloc[-1]
+    mom = momentum(prices).iloc[-1]
+
+    # Skip stocks with too few recent aligned days (e.g. suspended)
+    recent = returns.tail(LOOKBACK_DAYS + SMOOTHING_WINDOW + 10)
+    aligned_days = recent.notna().mul(recent[BENCHMARK].notna(), axis=0).sum()
+
     for ticker in tickers:
-        if ticker == BENCHMARK: continue
-        if ticker not in prices.columns: continue
-            
-        # A. Alpha Score (Smoothed)
-        # We need to construct the 48-day history of scores
-        # This can be slow if not vectorized, but for 100 stocks it's fine.
-        
-        # Get aligned data
-        s_ret = analysis_slice[ticker]
-        b_ret = bench_slice
-        
-        aligned = pd.concat([s_ret, b_ret], axis=1).dropna()
-        if len(aligned) < LOOKBACK_DAYS + SMOOTHING_WINDOW: continue
-        
-        past_scores = []
-        for lag in range(SMOOTHING_WINDOW):
-            # Window: - (21+lag) to -lag
-            start = -(LOOKBACK_DAYS + lag)
-            end = -lag if lag > 0 else None
-            
-            sub = aligned.iloc[start:end]
-            if len(sub) < LOOKBACK_DAYS: continue
-            
-            score = calculate_sortino_alpha_score(sub.iloc[:,0], sub.iloc[:,1])
-            if score != -999: past_scores.append(score)
-            
-        if not past_scores: continue
-        final_score = np.mean(past_scores)
-        
-        # B. Momentum Gate (Safety Check)
-        # Price today vs Price 10 days ago
-        try:
-            p_now = prices[ticker].iloc[-1]
-            p_10d = prices[ticker].iloc[-11]
-            mom_10d = (p_now / p_10d) - 1
-        except:
-            mom_10d = 0.0
-            
-        gate_pass = mom_10d > MOMENTUM_GATE_PCT
-        
+        if ticker == BENCHMARK or ticker not in prices.columns:
+            continue
+        if aligned_days.get(ticker, 0) < LOOKBACK_DAYS + SMOOTHING_WINDOW:
+            continue
+        final_score = final_scores.get(ticker, np.nan)
+        if pd.isna(final_score):
+            continue
+
+        # Momentum gate: 10-day price return must beat MOMENTUM_GATE_PCT
+        mom_10d = mom.get(ticker, np.nan)
+        gate_pass = bool(mom_10d > MOMENTUM_GATE_PCT)
+
         results.append({
             "Symbol": ticker,
             "Alpha_Score": round(final_score, 4),
@@ -140,7 +101,7 @@ def main():
             "Gate_Pass": "PASS" if gate_pass else "FAIL",
             "Price": round(prices[ticker].iloc[-1], 2)
         })
-        
+
     # 3. Output
     res_df = pd.DataFrame(results)
     if res_df.empty:
