@@ -158,3 +158,8 @@ synthetic markets.
 strategy already holds its portfolio on the first day, and the transformer pays to build one. Real costs before 2004
 were higher than today's, which counts against the strategy that trades more. The transformer was picked for its results
 on 2015 to 2019 and had been tested once before, on 2020 to 2026.
+
+**Before opening.** Trained again on 2020 to 2026 on the laptop, the transformer gave 26.0% a year, where round 1 had
+published 26.4%. The data had not changed. On one and the same machine, a T4 GPU, the code of round 1 and today's code give
+identical rankings after full training, so the gap is rounding on the laptop's GPU, which training amplifies. On the T4 the
+result is 26.5%. The networks for the exam years were trained on the T4, with the same inputs, random start and code.
