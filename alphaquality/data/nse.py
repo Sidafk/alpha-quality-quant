@@ -13,6 +13,7 @@ files belong to NSE and are not redistributed with this repository.
 import argparse
 import http.client
 import io
+import json
 import sys
 import threading
 import time
@@ -138,6 +139,17 @@ def weekdays(start, end, step=1):
     return [d for d in out if d.weekday() < 5][::step]
 
 
+def special_sessions():
+    """Weekend dates just before each break the last panel build found.
+
+    NSE sometimes trades at weekends (Budget days, Diwali). The build notices
+    because the next session's PREVCLOSE does not match the last close on file.
+    """
+    log = json.loads((ROOT / "data" / "panel" / "build_log.json").read_text())
+    days = {date.fromisoformat(s) - timedelta(k) for s in log["sessions_missing_before"] for k in range(1, 5)}
+    return sorted(d for d in days if d.weekday() >= 5)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("kind", choices=["bhav", "actions", "index"])
@@ -145,8 +157,11 @@ def main():
     p.add_argument("--end", type=date.fromisoformat, default=date.today())
     p.add_argument("--step", type=int, default=1, help="every n-th weekday")
     p.add_argument("--threads", type=int, default=3)
+    p.add_argument("--special", action="store_true",
+                   help="only the weekend sessions that the last panel build reported missing")
     a = p.parse_args()
-    sys.exit(1 if download(a.kind, weekdays(a.start, a.end, a.step), a.threads) else 0)
+    dates = special_sessions() if a.special else weekdays(a.start, a.end, a.step)
+    sys.exit(1 if download(a.kind, dates, a.threads) else 0)
 
 
 if __name__ == "__main__":
