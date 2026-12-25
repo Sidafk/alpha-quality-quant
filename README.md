@@ -3,7 +3,7 @@
 A study of stock selection in India, on data that includes the companies that failed. The first strategy was not
 proven. A second one, built from published research to fix the weaknesses of the first, was tested once on
 January 1997 to June 2011, years no design choice had seen. **It passed all four tests set in advance, but still
-fell 65% in 2008.**
+fell 65% between January 2008 and March 2009.**
 
 | Test set in advance, judged on 1997 to 2011 | Needed | Result | |
 |---|---|---|---|
@@ -237,7 +237,7 @@ Holdout results by portfolio size, after costs:
   repeat the whole search on 200 synthetic markets.
 * **Trading rules.** Orders fill at the next day's average price. Stocks locked at a circuit limit cannot be traded.
   Costs include STT, stamp duty, exchange fees, GST, depository charges, spread and market impact.
-* **Second simulator.** Plain Python that shares no code with the engine. It agrees with it and adds income tax.
+* **Second simulator.** Plain Python that shares only the cost rates with the engine. It agrees with it and adds income tax.
 * **Tests.** 115 in total: 80 for the library, including an end-to-end build of a small fake exchange that contains every
   data trap found, and 35 for the original tool.
 
@@ -295,6 +295,8 @@ as `gold_monthly.csv` and the [rupee rate](https://fred.stlouisfed.org/series/DE
 
 * Today's cost and tax rates are applied to every year.
 * Market impact is a formula, not a record of real fills.
-* One market. The strategy has never traded with real money. The holdout years were kind to small companies: holding all 500 stocks equally
-  returned 21.6% a year.
+* One market. The strategy has never traded with real money.
+* The holdout years were kind to small companies: holding all 500 stocks equally returned 21.6% a year.
+* Results depend a little on the computer. Many stocks tie on the share of rising days, and a CPU puts equal scores in a
+  different order than a GPU. For 1997 to 2011 a GPU gives 27.1% a year, a CPU 26.7%, and random orders 26.8% to 27.3%.
 * The holdout and the exam years are used up. Any change made after seeing them needs new data to be judged.

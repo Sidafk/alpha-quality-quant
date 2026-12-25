@@ -1,6 +1,6 @@
 """A second, independent simulator that follows every purchase, including its tax.
 
-It shares no code with engine.py, so the two check each other: before tax they agree to
+It shares only the cost rates with engine.py, so the two check each other: before tax they agree to
 rounding error. It runs one strategy at a time in plain Python, and reports what a tensor
 engine cannot: which stocks made the money, how long they were held, and what is left
 after Indian capital-gains tax.

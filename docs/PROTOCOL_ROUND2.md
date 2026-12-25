@@ -86,7 +86,7 @@ It starts at the last close of 1996 and ends on 30 June 2011.
 * The p-value compares the information ratio against the equal-weight universe with the same figure on 200 synthetic
   markets of the exam years, made as in round 1. The strategy is fixed, so there is no selection to repeat.
 * The deflated Sharpe ratio counts 158 tries: 148 of round 1 and 10 of round 2.
-* The target for falls is judged with gold. The others come from `alphaquality/ledger.py`, which shares no code with the
+* The target for falls is judged with gold. The others come from `alphaquality/ledger.py`, which shares only the cost rates with the
   backtester. Flat fees are the depository charge per sale.
 * Costs and tax use today's rates for every year. Real costs before 2001 were higher, so results with double costs and
   with 0.5% brokerage on each trade are shown as well.
@@ -109,7 +109,8 @@ while fixing data errors. No return of any portfolio, signal or index.
   0.6% of days differ by more than 2%. The larger gaps are mostly splits that Yahoo does not adjust for.
 * Gold is the monthly price in dollars times the daily rupee rate, less 1% a year, until India's first gold fund was
   listed in March 2007, and that fund afterwards.
-* The market was far thinner: in most years up to 2002 the 300th stock traded Rs 1 to 3 lakh a day. Fewer than 500
+* The market was far thinner: on a typical day of 1996 to 2002 the 300th most traded stock
+  changed hands for Rs 1.5 to 5 lakh, in 1999 for Rs 8 lakh. Fewer than 500
   stocks were eligible in several of those years. Nothing in the strategy is changed for that.
 
 ## Result
@@ -185,3 +186,8 @@ changes and to structural change, and common practice for the rest.
 
 **Result.** All thirteen tests hold: in all 94 runs the Sharpe ratio is above the market's. Run on a T4 GPU, where the
 unchanged strategy gives 27.1% and 20.4% a year. Numbers: `results/stress_exam.json` and `results/stress_design.json`.
+
+**Found afterwards: ties.** The share of rising days takes only about 29 different values for every 100 stocks. The code
+leaves equal values in the order in which the sort returns them, and that order differs between a CPU and a GPU. The exam
+ran on a GPU: 27.1% a year, the same on a T4. A CPU gives 26.7%, Sharpe 0.91 and a worst fall of 64.9%. With ties settled
+the same way both give 26.8%, and twelve random orders on a GPU gave 27.0% to 27.3%. The code stays as it was in the exam.

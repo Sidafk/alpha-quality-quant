@@ -102,10 +102,11 @@ year before the last month (after Da, Gurun and Warachka 2014), and low volatili
 money is split in four parts that trade every 20 sessions, five sessions apart. Nothing is trained and no weight is tuned.
 
 **Data from 1994 to June 2011** (`alphaquality/data/early.py`). The same daily files as in section 1, with the traps of that
-time: percentage dividends, a parallel market for electronic shares, missing opening prices and narrower price limits.
+time: dividends quoted as percentages, a parallel market for electronic shares, splits and bonuses missing from the records, and
+other price limits.
 
-**Second simulator** (`alphaquality/ledger.py`). It follows every purchase to its sale in plain Python and shares no code with
-the engine. It adds short-term and long-term gains tax, account sizes, and the gain of every single stock.
+**Second simulator** (`alphaquality/ledger.py`). It follows every purchase to its sale in plain Python and shares only the
+cost rates with the engine. It adds short-term and long-term gains tax, account sizes, and the gain of every single stock.
 
 **Checks.** One exam on years no design choice had seen, 200 synthetic markets, the deflated Sharpe ratio over 158 tries, the
 probability of backtest overfitting, and 13 stress tests (`research/stress.py`). The rules, everything tried and all
