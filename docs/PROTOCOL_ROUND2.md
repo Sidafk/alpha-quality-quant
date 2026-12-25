@@ -169,3 +169,16 @@ result is 26.5%. The networks for the exam years were trained on the T4, with th
 double costs −0.07 against 0.64. The difference is −8.5% a year (t = −2.05). Of the criteria for its edge, the Sharpe ratio (market:
 0.39), the four-factor alpha (t = −0.91) and the deflated Sharpe ratio (0.36) fail. The synthetic markets were stopped after
 that, because they could not change the verdict. Numbers: `results/transformer_exam.json`.
+
+## Stress tests of the round 2 strategy
+
+Written before they were run. Nothing in the strategy changes, whatever they show. Each test changes one thing and runs on
+both periods, 1997 to 2011 and 2011 to 2026: the number of stocks, when to sell, how often to trade, the look-back, one
+signal left out, trading up to ten days late, other starting days, costs up to three times as high, only the most traded
+stocks, a random half of all stocks (ten draws), errors in the prices, a total loss when a stock stops trading, and the
+strategy without its ten best stocks. **A test holds if the Sharpe ratio stays above the market's in every variant and in
+both periods.** Reported without a pass mark: the market's five deepest falls in each period, each third of each period on
+its own, and 10,000 five-year futures drawn by stationary bootstrap (Politis and Romano 1994).
+
+The list follows the protocol of Arnott, Harvey and Markowitz (2019), which asks whether results are robust to minor
+changes and to structural change, and common practice for the rest.
