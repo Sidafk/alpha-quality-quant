@@ -182,3 +182,6 @@ its own, and 10,000 five-year futures drawn by stationary bootstrap (Politis and
 
 The list follows the protocol of Arnott, Harvey and Markowitz (2019), which asks whether results are robust to minor
 changes and to structural change, and common practice for the rest.
+
+**Result.** All thirteen tests hold: in all 94 runs the Sharpe ratio is above the market's. Run on a T4 GPU, where the
+unchanged strategy gives 27.1% and 20.4% a year. Numbers: `results/stress_exam.json` and `results/stress_design.json`.

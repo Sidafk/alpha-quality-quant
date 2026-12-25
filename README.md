@@ -62,6 +62,40 @@ of the last four years, about 39 of the 50 stocks cost more than the money set a
 8 in one of Rs 10 lakh and 2 in one of Rs 25 lakh. Treat Rs 25 lakh as the practical minimum, and the Rs 1 lakh row above
 as theory.
 
+## Stress tests
+
+Thirteen tests change one thing at a time, 94 backtests in all. The rule was fixed before they ran: the Sharpe ratio has
+to stay above the market's in every variant and in both periods. **All thirteen hold.** The table shows the worst variant of
+each test, as return a year and Sharpe ratio.
+
+| What was changed | 1997 to 2011: worst case | 2011 to 2026: worst case |
+|---|---|---|
+| Nothing: the strategy as frozen | 27.1%, 0.92 | 20.4%, 0.89 |
+| Number of stocks, 30 to 100 | 100 stocks: 26.3%, 0.85 | 100 stocks: 20.5%, 0.89 |
+| When to sell, below rank 60 to 200 | below rank 200: 26.0%, 0.87 | below rank 60: 21.0%, 0.93 |
+| How often to trade, every 8 to 60 sessions | every 40 sessions: 26.3%, 0.88 | every 8 sessions: 20.4%, 0.89 |
+| Look-back of 6, 9 or 15 months | 6 months: 22.0%, 0.74 | 6 months: 19.7%, 0.87 |
+| One of the four signals left out | without residual momentum: 24.2%, 0.85 | without residual momentum: 17.3%, 0.76 |
+| Trading 1 to 10 days late | 10 more days late: 25.8%, 0.87 | 10 more days late: 20.0%, 0.87 |
+| Other starting days | 3 days later: 27.1%, 0.92 | 3 days later: 20.4%, 0.90 |
+| Costs up to three times as high | triple: 22.2%, 0.74 | 0.5% brokerage: 18.7%, 0.80 |
+| Only the 200 or 300 most traded stocks | top 200: 28.6%, 0.87 | top 200: 18.4%, 0.75 |
+| A random half of all stocks, ten draws | draw 4: 21.4%, 0.69 | draw 2: 18.9%, 0.80 |
+| Random errors in the prices the signals see | 2.0% a day: 26.4%, 0.88 | 1.0% a day: 19.6%, 0.85 |
+| Stocks that stop trading lose 99%, not 30% | 99% lost instead of 30%: 23.8%, 0.79 | 99% lost instead of 30%: 19.4%, 0.83 |
+| Without its ten best stocks | known only in hindsight: 24.1%, 0.81 | known only in hindsight: 18.1%, 0.77 |
+| *Indian market, for comparison* | *16.9%, 0.48* | *13.0%, 0.45* |
+
+The tests also show where the strategy is weak:
+
+* Its lead has been shrinking. In the three thirds of 2011 to 2026 the Sharpe ratio was 1.10, 0.96 and 0.68.
+* In the market's falls of 2021 to 2022 and 2024 to 2025 it lost 22% each time, the market 18%.
+* In 10,000 simulated five-year futures it trails the market in 3% to 8% of cases. If the years look like 1997 to 2011
+  again, it falls by half at some point in 24% of them.
+
+The tests follow the checklist of Arnott, Harvey and Markowitz (2019). One item on it cannot be tested here: how the
+strategy does with real orders.
+
 ## Would the transformer have been the better choice?
 
 The transformer from round 1 replaces its portfolio seven to ten times a year, the round 2 strategy about once. It was run
@@ -236,6 +270,8 @@ python -m alphaquality.data.early copy      # daily files 1994 to 2009, from a p
 python -m alphaquality.data.early records   # splits, bonuses and dividends since 1994
 python -m alphaquality.data.early build
 python research/round2.py design            # then: ledger, rehearse, exam
+python research/stress.py exam              # and: design
+python research/transformer.py rehearse     # then: exam
 ```
 
 The exam also reads two public series from `data/raw_early/`: the [monthly gold price](https://github.com/datasets/gold-prices)
