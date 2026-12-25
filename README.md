@@ -151,7 +151,7 @@ residual volatility, two stocks, checked daily. The first backtest looked good, 
 still exist today. This repository rebuilds the test from the exchange's own daily files, finds out what the
 score is really worth, and searches for a version that survives trading costs. The rules were
 [written down and committed](docs/PROTOCOL.md) before any of these results was computed, with later changes listed
-there. For the new strategy, the years 2020 to 2026 stayed locked until the design was final.
+there. In round 1 the years 2020 to 2026 stayed locked until the design was final, in round 2 the years 1997 to 2011.
 
 ## 1. The original score: a real signal that cannot pay for its trading
 
@@ -227,15 +227,18 @@ Holdout results by portfolio size, after costs:
 
 ## How it is built
 
-* **Data.** 4,213 daily NSE files since 2010, including 229 formerly liquid companies that no longer trade.
+* **Data.** Daily NSE files for 7,991 sessions from 1994 to 2026, including the companies that no longer trade: 229 formerly
+  liquid ones since 2010 alone.
   Splits, bonuses, dividends, rights issues and spin-offs come from NSE's own notices, and the result is
-  cross-checked against Yahoo: 0.09% of 325,752 stock-days differ by more than 1%.
+  cross-checked against Yahoo: since 2010, 0.09% of 325,752 stock-days differ by more than 1%; before that, 0.6% of
+  428,381 differ by more than 2%.
 * **Engine.** Strategies and markets are simulated together as one tensor program, on an NVIDIA or Intel GPU or a
   CPU. A laptop's integrated GPU runs more than 50 backtests of 15 years each per second, which makes it practical to
   repeat the whole search on 200 synthetic markets.
 * **Trading rules.** Orders fill at the next day's average price. Stocks locked at a circuit limit cannot be traded.
   Costs include STT, stamp duty, exchange fees, GST, depository charges, spread and market impact.
-* **Tests.** 99 in total: 64 for the library, including an end-to-end build of a small fake exchange that contains every
+* **Second simulator.** Plain Python that shares no code with the engine. It agrees with it and adds income tax.
+* **Tests.** 115 in total: 80 for the library, including an end-to-end build of a small fake exchange that contains every
   data trap found, and 35 for the original tool.
 
 Details and references: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
@@ -274,6 +277,7 @@ python research/stress.py exam              # and: design
 python research/transformer.py rehearse     # then: exam
 ```
 
+The public copy lacks 44 of the days used here, 43 of them before 1997, so a rebuild can differ slightly.
 The exam also reads two public series from `data/raw_early/`: the [monthly gold price](https://github.com/datasets/gold-prices)
 as `gold_monthly.csv` and the [rupee rate](https://fred.stlouisfed.org/series/DEXINUS) as `usdinr.csv`.
 
@@ -281,9 +285,9 @@ as `gold_monthly.csv` and the [rupee rate](https://fred.stlouisfed.org/series/DE
 
 | Folder | Contents |
 |---|---|
-| `alphaquality/` | Data builder, signals, costs, engine, learned models, statistics |
-| `research/` | The staged runner, data checks and charts |
-| `docs/` | Protocol with deviations, methodology, charts |
+| `alphaquality/` | Data builders, signals, costs, engine, second simulator with tax, learned models, statistics |
+| `research/` | Round 1 (`run.py`), round 2 (`round2.py`), stress tests, the transformer test, data checks and charts |
+| `docs/` | The rules of both rounds with every deviation, methodology, charts |
 | `results/` | Every number quoted here, as JSON |
 | `original/` | The original scanner, portfolio tracker and backtests, with bug fixes |
 
@@ -291,6 +295,6 @@ as `gold_monthly.csv` and the [rupee rate](https://fred.stlouisfed.org/series/DE
 
 * Today's cost and tax rates are applied to every year.
 * Market impact is a formula, not a record of real fills.
-* One market and one 15-year history. The holdout years were kind to small companies: holding all 500 stocks equally
+* One market. The strategy has never traded with real money. The holdout years were kind to small companies: holding all 500 stocks equally
   returned 21.6% a year.
 * The holdout and the exam years are used up. Any change made after seeing them needs new data to be judged.

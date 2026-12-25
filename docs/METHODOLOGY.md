@@ -93,8 +93,31 @@ longer predict anything. The full search of 144 variants, including the choice o
 **The lock.** `research/run.py holdout` refuses to run while there are uncommitted changes and refuses to run
 a second time. The commit it ran on is stored with the results.
 
+## 6. Round 2
+
+**Strategy** (`research/round2.py`). Four ranks between 0 and 1, averaged with equal weight: residual momentum (section 2),
+nearness to the highest close of the past year (George and Hwang 2004), the share of rising minus falling days over the
+year before the last month (after Da, Gurun and Warachka 2014), and low volatility over the past year (Blitz and van Vliet
+2007). It buys the best 50 of the 500 most traded stocks in equal amounts and sells a stock that drops below rank 100. The
+money is split in four parts that trade every 20 sessions, five sessions apart. Nothing is trained and no weight is tuned.
+
+**Data from 1994 to June 2011** (`alphaquality/data/early.py`). The same daily files as in section 1, with the traps of that
+time: percentage dividends, a parallel market for electronic shares, missing opening prices and narrower price limits.
+
+**Second simulator** (`alphaquality/ledger.py`). It follows every purchase to its sale in plain Python and shares no code with
+the engine. It adds short-term and long-term gains tax, account sizes, and the gain of every single stock.
+
+**Checks.** One exam on years no design choice had seen, 200 synthetic markets, the deflated Sharpe ratio over 158 tries, the
+probability of backtest overfitting, and 13 stress tests (`research/stress.py`). The rules, everything tried and all
+deviations are in [PROTOCOL_ROUND2.md](PROTOCOL_ROUND2.md).
+
 ## References
 
+* Arnott, Harvey and Markowitz (2019). A backtesting protocol in the era of machine learning. *Journal of Financial Data Science*.
+* Blitz and van Vliet (2007). The volatility effect: lower risk without lower return. *Journal of Portfolio Management*.
+* Da, Gurun and Warachka (2014). Frog in the pan: continuous information and momentum. *Review of Financial Studies*.
+* George and Hwang (2004). The 52-week high and momentum investing. *Journal of Finance*.
+* Politis and Romano (1994). The stationary bootstrap. *Journal of the American Statistical Association*.
 * Agarwalla, Jacob and Varma (2013). Four factor model in Indian equities market. IIM Ahmedabad working paper.
 * Bailey, Borwein, López de Prado and Zhu (2017). The probability of backtest overfitting. *Journal of Computational Finance*.
 * Bailey and López de Prado (2014). The deflated Sharpe ratio. *Journal of Portfolio Management*.
