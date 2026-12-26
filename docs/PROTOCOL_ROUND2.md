@@ -191,3 +191,11 @@ unchanged strategy gives 27.1% and 20.4% a year. Numbers: `results/stress_exam.j
 leaves equal values in the order in which the sort returns them, and that order differs between a CPU and a GPU. The exam
 ran on a GPU: 27.1% a year, the same on a T4. A CPU gives 26.7%, Sharpe 0.91 and a worst fall of 64.9%. With ties settled
 the same way both give 26.8%, and twelve random orders on a GPU gave 27.0% to 27.3%. The code stays as it was in the exam.
+
+## Monte Carlo: random stock pickers
+
+Written before it was run. In each period 10,000 random pickers follow every rule of the frozen strategy: 50 of the same
+stocks, four parts, the same selling rule and the same costs. Only their ranking is drawn by lot. A random score keeps part
+of itself from one date to the next, set so that the pickers trade as much as the strategy does. **The strategy passes if
+fewer than 5% of the pickers reach its Sharpe ratio, in both periods.** The last five years are part of the second period
+and are reported on their own without a pass mark.
