@@ -38,7 +38,7 @@ there. In round 1 the years 2020 to 2026 stayed locked until the design was fina
 
 ## Old and new side by side
 
-| | 1997 to 2011: round 1 | **round 2** | 2011 to 2026: round 1 | **round 2** | last five years: round 1 | **round 2** |
+| | Round 1, 1997 to 2011 | Round 2, 1997 to 2011 | Round 1, 2011 to 2026 | Round 2, 2011 to 2026 | Round 1, last five years | Round 2, last five years |
 |---|---|---|---|---|---|---|
 | Return a year | 22.9% | 27.1% | 25.6% | 20.3% | 22.2% | 17.4% |
 | Sharpe ratio | 0.61 | 0.92 | 0.87 | 0.89 | 0.74 | 0.72 |
