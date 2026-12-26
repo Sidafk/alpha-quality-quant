@@ -199,3 +199,8 @@ stocks, four parts, the same selling rule and the same costs. Only their ranking
 of itself from one date to the next, set so that the pickers trade as much as the strategy does. **The strategy passes if
 fewer than 5% of the pickers reach its Sharpe ratio, in both periods.** The last five years are part of the second period
 and are reported on their own without a pass mark.
+
+**Result.** Passed. None of the 10,000 pickers reached the strategy's Sharpe ratio in 1997 to 2011 (0.92, best picker
+0.72, middle picker 0.39) or in 2011 to 2026 (0.89, best 0.65, middle 0.39). The first period counts for more, because the
+strategy was designed on the second. In the last five years alone 12% of the pickers were as good, so there luck cannot be
+ruled out. Numbers: `results/montecarlo_exam.json` and `results/montecarlo_design.json`.

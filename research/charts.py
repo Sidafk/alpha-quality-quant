@@ -122,6 +122,27 @@ def audit(t):
     return fig
 
 
+def montecarlo(t):
+    fig, axes = frame(t, 6.2, nrows=3, sharex=True)
+    windows = {**read("montecarlo_exam")["windows"], **read("montecarlo_design")["windows"]}
+    for ax, (name, w) in zip(axes, windows.items()):
+        edges, counts = np.array(w["edges"]), np.array(w["counts"])
+        ax.bar(edges[:-1], counts, width=np.diff(edges), align="edge", color=t["s1"], edgecolor=t["surface"], linewidth=1.5)
+        top = counts.max()
+        ax.set_ylim(0, top * 1.3)
+        ax.vlines(w["sharpe"], 0, top * 1.08, color=t["ink"], lw=2)
+        ax.text(w["sharpe"], top * 1.12, f"the strategy: {w['sharpe']:.2f}", ha="center", fontsize=9.8, color=t["ink"])
+        ax.text(0.0, 0.97, f"{name[0].upper()}{name[1:]}", transform=ax.transAxes, va="top", fontsize=10.5, color=t["ink"], fontweight="bold")
+        ax.text(0.0, 0.80, f"{w['as_good_sharpe']:,} of 10,000 as good", transform=ax.transAxes, va="top", fontsize=9.8, color=t["soft"])
+        ax.set_yticks([])
+        ax.spines["left"].set_visible(False)
+    axes[-1].set_xlabel("Sharpe ratio after costs", fontsize=9.5, color=t["soft"])
+    for line, up, look in (("10,000 random stock pickers against the strategy", 25, dict(fontsize=13, fontweight="bold", color=t["ink"])),
+                           ("Same rules, same stocks, same costs, only the ranking is drawn by lot. Bars count the pickers", 9, dict(fontsize=9.8, color=t["soft"]))):
+        axes[0].annotate(line, (0, 1), xycoords="axes fraction", xytext=(0, up), textcoords="offset points", va="bottom", **look)
+    return fig
+
+
 def variants(t):
     s, h = read("search"), read("holdout")
     fig, ax = frame(t, 4.0)
@@ -150,7 +171,7 @@ def variants(t):
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     plt.rcParams.update({"font.family": ["Noto Sans", "Liberation Sans", "DejaVu Sans"], "svg.hashsalt": "alpha", "svg.fonttype": "path"})
-    for draw in (exam, strategy, original, audit, variants):
+    for draw in (exam, montecarlo, strategy, original, audit, variants):
         for mode, theme in THEMES.items():
             fig = draw(theme)
             fig.savefig(OUT / f"{draw.__name__}-{mode}.svg", bbox_inches="tight", pad_inches=0.15, metadata={"Date": None})
