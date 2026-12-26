@@ -38,6 +38,15 @@ def test_agrees_with_the_tensor_engine():
     assert sum(r.gain.values()) == pytest.approx(r.daily.sum(), abs=1e-9)
 
 
+def test_order_log_explains_the_cash():
+    days = list(range(5, 400, 5))
+    book = [(t, o.tolist()) for t, o in zip(days, orders(420, 40, days))]
+    r = replay(Arrays(market()), np.datetime64("2015-01-01") + np.arange(420), [book], 419, 6, 12)
+    cash = 1 - sum(value if kind == 1 else cost - value for _, _, _, kind, value, cost in r.orders)
+    assert cash == pytest.approx(np.prod(1 + r.daily) * (1 - sum(r.holdings.values())), abs=1e-9)
+    assert sum(kind == -1 for _, _, _, kind, _, _ in r.orders) == len(r.trades)
+
+
 def test_losses_offset_gains_as_the_law_allows():
     assert owed(100, 100) == (pytest.approx(100 * SHORT + 100 * LONG), 0, 0)
     assert owed(-60, 100) == (pytest.approx(40 * LONG), 0, 0)          # short losses offset long gains

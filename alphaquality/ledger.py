@@ -27,6 +27,7 @@ class Result:
     fees: float                            # total paid, as a share of the portfolio at the time
     tax: float                             # total paid, as a share of the portfolio at the time
     holdings: dict = field(default_factory=dict)
+    orders: list = field(default_factory=list)  # (day, account, stock, 1 bought / 0 trimmed / -1 sold, value, cost), start = 1
 
 
 class Arrays:
@@ -54,13 +55,13 @@ def replay(m, dates, books, end, n, sell, capital=1e7, costs=Costs(), tax=False)
     start = min(b[0][0] for b in books)
     accounts = [dict(plan=dict(b), cash=1.0 / len(books), hold={}, keep=set(), picks=[]) for b in books]
     cap, day_tax, results, gain, trades = capital, [0.0, 0.0], [], {}, []
-    fees = paid_tax = 0.0
+    fees, paid_tax, orders = 0.0, 0.0, []
     total = 1.0
     dates = dates.astype("datetime64[D]")
     for day in range(start + 1, end + 1):
         before = total
         moved = {}
-        for a in accounts:
+        for k, a in enumerate(accounts):
             hold = a["hold"]
             for i, h in hold.items():
                 x = h["value"] * m.pre[day, i]
@@ -87,6 +88,7 @@ def replay(m, dates, books, end, n, sell, capital=1e7, costs=Costs(), tax=False)
                     h["value"] -= out
                     a["cash"] += out - fee
                     fees += fee / total
+                    orders.append((day, k, i, 0 if i in keep else -1, out, fee))
                     moved[i] = moved.get(i, 0.0) - fee
                     if i not in keep:
                         trades.append((i, h["day"], day, h["gain"] + moved[i] / before))
@@ -99,6 +101,7 @@ def replay(m, dates, books, end, n, sell, capital=1e7, costs=Costs(), tax=False)
                     hold[i] = dict(value=got, cost=for_each, day=day, gain=0.0)
                     a["cash"] -= for_each
                     fees += (for_each - got) / total
+                    orders.append((day, k, i, 1, for_each, for_each - got))
                     moved[i] = moved.get(i, 0.0) - (for_each - got)
             for i, h in hold.items():
                 x = h["value"] * m.post[day, i]
@@ -131,7 +134,7 @@ def replay(m, dates, books, end, n, sell, capital=1e7, costs=Costs(), tax=False)
     for a in accounts:
         for i, h in a["hold"].items():
             held[i] = held.get(i, 0.0) + h["value"] / total
-    return Result(np.array(results), gain, trades, fees, paid_tax, held)
+    return Result(np.array(results), gain, trades, fees, paid_tax, held, orders)
 
 
 def taxed_once(daily, rate=LONG):
