@@ -1,8 +1,8 @@
 # Alpha Quality
 
-A study of stock selection in India, on data that includes the companies that failed. The first strategy was not
-proven. A second one, built from published research to fix the weaknesses of the first, was tested once on
-January 1997 to June 2011, years no design choice had seen. **It passed all four tests set in advance, but still
+A study of stock selection in India, on data that includes the companies that failed. The first strategy (round 1
+below) was not proven. A second one (round 2), built from published research to fix the weaknesses of the first, was tested
+once on January 1997 to June 2011, years no design choice had seen. **It passed all four tests set in advance, but still
 fell 65% between January 2008 and March 2009.**
 
 | Test set in advance, judged on 1997 to 2011 | Needed | Result | |
@@ -26,6 +26,46 @@ fell 65% between January 2008 and March 2009.**
 </picture>
 
 Research code, not investment advice. All results are simulated, and before income tax unless stated.
+
+## What this project is
+
+Alpha Quality started as a stock-ranking score for Indian midcaps: regression alpha divided by downside
+residual volatility, two stocks, checked daily. The first backtest looked good, but it only knew companies that
+still exist today. This repository rebuilds the test from the exchange's own daily files, finds out what the
+score is really worth, and searches for a version that survives trading costs. The rules were
+[written down and committed](docs/PROTOCOL.md) before any of these results was computed, with later changes listed
+there. In round 1 the years 2020 to 2026 stayed locked until the design was final, in round 2 the years 1997 to 2011.
+
+## Old and new side by side
+
+| | 1997 to 2011: round 1 | **round 2** | 2011 to 2026: round 1 | **round 2** | last five years: round 1 | **round 2** |
+|---|---|---|---|---|---|---|
+| Return a year | 22.9% | 27.1% | 25.6% | 20.3% | 22.2% | 17.4% |
+| Sharpe ratio | 0.61 | 0.92 | 0.87 | 0.89 | 0.74 | 0.72 |
+| Sortino ratio | 0.84 | 1.28 | 1.17 | 1.18 | 0.99 | 0.95 |
+| Worst fall | −85% | −65% | −40% | −32% | −35% | −23% |
+| Volatility | 31% | 22% | 22% | 15% | 23% | 16% |
+| Beta to the market | 0.98 | 0.73 | 1.02 | 0.83 | 1.26 | 1.03 |
+| Four-factor alpha (t) | 4.8% (1.0) | 8.5% (3.5) | 4.8% (1.5) | 3.7% (2.5) | 2.1% (0.4) | 3.1% (1.3) |
+| Information ratio | 0.37 | 0.61 | 0.80 | 0.83 | 0.75 | 0.87 |
+| Trades that won | 49% | 51% | 53% | 54% | 50% | 44% |
+| Average win / loss | +72% / −26% | +84% / −22% | +38% / −15% | +46% / −13% | +29% / −14% | +40% / −12% |
+| Orders | 2,032 | 9,589 | 1,879 | 9,471 | 679 | 3,501 |
+| Turnover a year | 1.9x | 1.1x | 2.2x | 1.2x | 2.5x | 1.4x |
+| Trading costs a year | 12.3% | 2.5% | 2.6% | 0.6% | 1.3% | 0.5% |
+| Capacity | Rs 5 lakh | Rs 24 lakh | Rs 2.2 crore | Rs 22 crore | Rs 20 crore | Rs 271 crore |
+
+After costs, before tax, with Rs 1 crore. Turnover counts one side. Capacity is the largest account for which 95% of the orders
+stay below a tenth of the stock's daily trading. The [full list](results/tearsheet.json) has more, such as rolling Sharpe
+ratios, tail risk and Greeks.
+
+* **1997 to 2011 is the fair comparison,** because neither strategy was designed on those years. There round 2 is ahead on
+  every line that measures return or risk.
+* **Round 1 earned more in the recent years,** with larger falls. Known factors explain its lead: its alpha is not
+  significant in any period.
+* **Neither has a significant alpha in the last five years.**
+* The strategy only holds shares, so its option Greeks are zero. It behaves as if it had a little negative gamma: in the last
+  five years it did about 1.9% worse than a straight line in a month when the market moved 10%.
 
 ## Round 2: seven weaknesses and what research says about them
 
@@ -53,14 +93,18 @@ against 0.89 on the design years.
 
 **What this does not show.** Some of the papers behind the signals had already studied parts of 1997 to 2011, so these
 years were new to this project but not to finance. Prices before 2002 come from a thin market with higher real costs;
-with 0.5% brokerage on every trade the return is 25.6%. In the 2009 rebound the strategy gained 68% and the market
+with 0.5% brokerage on every trade the return is 25.6%. With
+Rs 1 crore, 32% of the orders of 1997 to 2011 were larger than a tenth of the stock's daily trading and 5% larger than a
+whole day's, which is hard to fill. With Rs 10 lakh 5.5% were above a tenth, and the return was 28.8%. In the 2009 rebound the strategy gained 68% and the market
 94%. Volatility scaling and trend rules, the usual answers to crashes, did not pay for themselves on 2011 to 2026 and
 were left out.
 
-**Account size.** The backtest buys fractions of a share, which is not possible in India. With whole shares and the prices
-of the last four years, about 39 of the 50 stocks cost more than the money set aside for each in an account of Rs 1 lakh,
-8 in one of Rs 10 lakh and 2 in one of Rs 25 lakh. Treat Rs 25 lakh as the practical minimum, and the Rs 1 lakh row above
-as theory.
+**Account size.** The backtest buys fractions of a share, which is not possible in India. Replayed over the last five years with
+whole shares, real prices and flat fees, the strategy needs about Rs 5 lakh (17.8% a year, flat fees 0.7%). The
+same rules traded once a month instead of on four dates need about Rs 1 lakh (18.5%, flat fees 0.8%). With
+Rs 25,000 flat fees take 6% a year, with Rs 10,000 17%. A share that costs more than one and a half times the money set
+aside for it is passed over for the next one on the list. Over the longer periods the once-a-month version returns
+26.9% to 27.4% (1997 to 2011) and 19.4% to 21.5% (2011 to 2026), depending on the starting day.
 
 ## Stress tests
 
@@ -93,8 +137,29 @@ The tests also show where the strategy is weak:
 * In 10,000 simulated five-year futures it trails the market in 3% to 8% of cases. If the years look like 1997 to 2011
   again, it falls by half at some point in 24% of them.
 
-The tests follow the checklist of Arnott, Harvey and Markowitz (2019). One item on it cannot be tested here: how the
+The tests ran on an NVIDIA T4, where the unchanged strategy returns 20.4% instead of 20.3% for 2011 to 2026 (see Limits). They
+follow the checklist of Arnott, Harvey and Markowitz (2019). One item on it cannot be tested here: how the
 strategy does with real orders.
+
+## Is it luck? 10,000 random stock pickers
+
+Each random picker follows every rule of round 2, trades as much and pays the same costs, but draws its ranking by lot. The
+pass mark was fixed before the run: fewer than 5% may reach the strategy's Sharpe ratio, in both periods. **Passed: none of
+the 10,000 does, in either period.**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/charts/montecarlo-dark.svg">
+  <img alt="Sharpe ratios of 10,000 random stock pickers in three periods, with the strategy marked" src="docs/charts/montecarlo-light.svg">
+</picture>
+
+| Sharpe ratio | Strategy | Middle picker | Best picker | Pickers as good as the strategy |
+|---|---|---|---|---|
+| 1997 to 2011 | 0.92 | 0.39 | 0.72 | 0 |
+| 2011 to 2026 | 0.89 | 0.39 | 0.65 | 0 |
+| Last five years | 0.71 | 0.57 | 0.97 | 1,187 (12%) |
+
+The years 1997 to 2011 count for more, because the strategy was designed on the others. **In the last five years alone luck
+cannot be ruled out:** one picker in eight did as well.
 
 ## Would the transformer have been the better choice?
 
@@ -118,8 +183,8 @@ returned 18.7% against 23.0%. From 2020 to 2026, when trading was cheaper, it ke
 
 ## Round 1: the strategy tested on 2020 to 2026
 
-**Verdict of round 1: not proven.** From 2020 to 2026, years kept out of every design choice, the final 20-stock strategy returned 28.6% a year after costs,
-against 14.9% for the Nifty 500 with dividends. But it fails three of the four tests set in advance. Known factors
+**Verdict of round 1: not proven.** From 2020 to 2026, years kept out of every design choice, the final 20-stock strategy
+returned 28.6% a year after costs, against 14.9% for the Nifty 500 with dividends. But it fails three of the four tests set in advance. Known factors
 explain its return, mainly smaller companies and momentum. What it offers is exposure to those, not a new source of
 return.
 
@@ -144,16 +209,7 @@ Alphas run to 30 September 2026, where the factor data ends.
   <img alt="Growth of Rs 1 in the strategy, the Nifty 500 and an equal-weight portfolio, 2011 to 2026" src="docs/charts/strategy-light.svg">
 </picture>
 
-## What this project is
-
-Alpha Quality started as a stock-ranking score for Indian midcaps: regression alpha divided by downside
-residual volatility, two stocks, checked daily. The first backtest looked good, but it only knew companies that
-still exist today. This repository rebuilds the test from the exchange's own daily files, finds out what the
-score is really worth, and searches for a version that survives trading costs. The rules were
-[written down and committed](docs/PROTOCOL.md) before any of these results was computed, with later changes listed
-there. In round 1 the years 2020 to 2026 stayed locked until the design was final, in round 2 the years 1997 to 2011.
-
-## 1. The original score: a real signal that cannot pay for its trading
+### The original score: a real signal that cannot pay for its trading
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/charts/original-dark.svg">
@@ -172,7 +228,7 @@ V8 replaces its whole portfolio about 35 times a year, and that costs roughly a 
 weighted, from 2011 to 2019: 17.3% a year. Do the same with the midcaps that could be known at the time: about 6% a
 year. The difference is not skill; it comes from knowing which companies would grow.
 
-## 2. A version that can be traded
+### A version that can be traded
 
 The search covered 144 variants on 2011 to 2019 only: four signals, 20 to 50 holdings, three sell rules, two
 rebalancing intervals, with and without volatility scaling. A variant was scored together with its neighbours, so
@@ -186,7 +242,7 @@ that a lone lucky peak could not win. The choice:
 On the design years it returned 23.2% a year after costs (Sharpe 0.78) against 11.4% for the Nifty 500. Those are
 the years it was chosen on, so that number proves nothing by itself.
 
-## 3. Is it luck?
+### Was round 1 luck?
 
 On the design years, no: none of 200 synthetic markets matched the real result (p = 0.005). On the holdout the
 answer is less clear: 23 of 200 did (p = 0.12).
@@ -206,14 +262,14 @@ between its members is mostly noise. Started on ten different dates, the chosen 
   <img alt="Sharpe ratios of all 144 variants in the design years and in the holdout, by signal" src="docs/charts/variants-light.svg">
 </picture>
 
-## 4. Do neural networks help?
+### Do neural networks help?
 
 Somewhat, at small size. A ridge regression, a feed-forward network and a transformer that compares all stocks with
 each other were refitted every January on past data. The transformer had the best Sharpe ratio of the three on 2015 to
 2019 (0.63, against 0.58 and 0.44) and went to the holdout. There its Sharpe ratio was 1.05 and its alpha 5.9% a year,
 with a t-statistic of 1.61, still short of 2. It also trades 9.5 times a year, so its advantage is gone by Rs 10 crore.
 
-## 5. Size and costs
+### Size and costs
 
 Holdout results by portfolio size, after costs:
 
@@ -234,11 +290,12 @@ Holdout results by portfolio size, after costs:
   428,381 differ by more than 2%.
 * **Engine.** Strategies and markets are simulated together as one tensor program, on an NVIDIA or Intel GPU or a
   CPU. A laptop's integrated GPU runs more than 50 backtests of 15 years each per second, which makes it practical to
-  repeat the whole search on 200 synthetic markets.
+  repeat the whole search on 200 synthetic markets. A free Colab T4 runs the 10,000 random pickers in about two minutes.
 * **Trading rules.** Orders fill at the next day's average price. Stocks locked at a circuit limit cannot be traded.
   Costs include STT, stamp duty, exchange fees, GST, depository charges, spread and market impact.
-* **Second simulator.** Plain Python that shares only the cost rates with the engine. It agrees with it and adds income tax.
-* **Tests.** 115 in total: 80 for the library, including an end-to-end build of a small fake exchange that contains every
+* **Second simulator.** Plain Python that shares only the cost rates with the engine. It agrees with it and adds income tax, whole
+  shares and a log of every order.
+* **Tests.** 122 in total: 87 for the library, including an end-to-end build of a small fake exchange that contains every
   data trap found, and 35 for the original tool.
 
 Details and references: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
@@ -275,6 +332,9 @@ python -m alphaquality.data.early build
 python research/round2.py design            # then: ledger, rehearse, exam
 python research/stress.py exam              # and: design
 python research/transformer.py rehearse     # then: exam
+python research/montecarlo.py exam          # and: design
+python research/tearsheet.py                # old and new side by side
+python research/accounts.py                 # small accounts, whole shares
 ```
 
 The public copy lacks 44 of the days used here, 43 of them before 1997, so a rebuild can differ slightly.
@@ -286,7 +346,7 @@ as `gold_monthly.csv` and the [rupee rate](https://fred.stlouisfed.org/series/DE
 | Folder | Contents |
 |---|---|
 | `alphaquality/` | Data builders, signals, costs, engine, second simulator with tax, learned models, statistics |
-| `research/` | Round 1 (`run.py`), round 2 (`round2.py`), stress tests, the transformer test, data checks and charts |
+| `research/` | Round 1 (`run.py`), round 2 (`round2.py`), stress tests, Monte Carlo, statistics, account sizes, the transformer test, data checks and charts |
 | `docs/` | The rules of both rounds with every deviation, methodology, charts |
 | `results/` | Every number quoted here, as JSON |
 | `original/` | The original scanner, portfolio tracker and backtests, with bug fixes |

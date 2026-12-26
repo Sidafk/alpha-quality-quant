@@ -47,10 +47,12 @@ def owed(short, long):
     return max(short, 0) * SHORT + max(long, 0) * LONG, min(short, 0.0), min(long, 0.0)
 
 
-def replay(m, dates, books, end, n, sell, capital=1e7, costs=Costs(), tax=False):
+def replay(m, dates, books, end, n, sell, capital=1e7, costs=Costs(), tax=False, prices=None):
     """Run the accounts in `books` side by side and report them as one portfolio.
 
     books   one list per account of (decision day, stocks best-first)
+    prices  (day, stock) prices of one share in rupees. If given, only whole shares are traded, and a stock whose
+            share costs more than one and a half slots is passed over for the next one on the list
     """
     start = min(b[0][0] for b in books)
     accounts = [dict(plan=dict(b), cash=1.0 / len(books), hold={}, keep=set(), picks=[]) for b in books]
@@ -71,12 +73,15 @@ def replay(m, dates, books, end, n, sell, capital=1e7, costs=Costs(), tax=False)
                 t, ranked = day - 1, a["plan"][day - 1]
                 place = {i: r for r, i in enumerate(ranked)}
                 keep = {i for i in hold if place.get(i, sell) < sell}
-                picks = [i for i in ranked[:sell + n] if i not in hold][:max(0, n - len(keep))]
                 equity = a["cash"] + sum(h["value"] for h in hold.values())
                 slot = equity / n
+                near = ranked[:sell + n] if prices is None else [i for i in ranked[:sell + n] if prices[t, i] <= 1.5 * slot * cap]
+                picks = [i for i in near if i not in hold][:max(0, n - len(keep))]
                 for i in list(hold):
                     h = hold[i]
                     out = h["value"] if i not in keep else max(0.0, h["value"] - 1.5 * slot) / 3
+                    if prices is not None and i in keep and m.sell_ok[day, i]:
+                        out = prices[day, i] / cap * int(out * cap / prices[day, i])
                     if out <= 0 or not m.sell_ok[day, i]:
                         continue
                     impact = m.vol[t, i] / max(m.adv[t, i], 1.0) ** 0.5 * costs.impact * (cap * out) ** 0.5
@@ -97,12 +102,19 @@ def replay(m, dates, books, end, n, sell, capital=1e7, costs=Costs(), tax=False)
                 for_each = min(slot, max(a["cash"], 0.0) / len(go)) if go else 0.0
                 for i in go:
                     impact = m.vol[t, i] / max(m.adv[t, i], 1.0) ** 0.5 * costs.impact * (cap * for_each) ** 0.5
-                    got = for_each / (1 + costs.buy + impact)
-                    hold[i] = dict(value=got, cost=for_each, day=day, gain=0.0)
-                    a["cash"] -= for_each
-                    fees += (for_each - got) / total
-                    orders.append((day, k, i, 1, for_each, for_each - got))
-                    moved[i] = moved.get(i, 0.0) - (for_each - got)
+                    rate = 1 + costs.buy + impact
+                    spent, got = for_each, for_each / rate
+                    if prices is not None:                         # the nearest whole number of shares that the cash allows
+                        one = prices[day, i] / cap
+                        got = one * min(int(got / one + 0.5), int(a["cash"] / rate / one))
+                        spent = got * rate
+                        if not got:
+                            continue
+                    hold[i] = dict(value=got, cost=spent, day=day, gain=0.0)
+                    a["cash"] -= spent
+                    fees += (spent - got) / total
+                    orders.append((day, k, i, 1, spent, spent - got))
+                    moved[i] = moved.get(i, 0.0) - (spent - got)
             for i, h in hold.items():
                 x = h["value"] * m.post[day, i]
                 h["value"] += x

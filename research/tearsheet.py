@@ -1,8 +1,9 @@
-"""Every statistic of the frozen round 2 strategy on one page: return, risk, trades and Greeks.
+"""Every statistic of the old and the new strategy side by side: return, risk, trades and Greeks.
 
     python research/tearsheet.py
 """
 import csv
+import json
 from pathlib import Path
 
 import numpy as np
@@ -122,13 +123,22 @@ def sheet(d, span):
     x = np.asarray(round2.blend(d, first, last)[0], float)
     rf, m, dates = (np.array(z[first + 1: last + 1]) for z in (d.rf, d.bench, d.dates))
     dates, before = dates.astype("datetime64[D]"), np.datetime64(d.dates[first], "D")
-    r = replay(Arrays(d.market), d.dates, round2.books(d, first, last), last, 50, 100)
-    years = float((dates[-1] - before).astype(int)) / 365.25
-    out = dict(start=str(before), end=str(dates[-1]), years=years, largest_gap_between_simulators=float(np.abs(x - r.daily).max()))
-    out.update(risk(x, m, rf, dates, before), **trades(r, d, first, years), greeks=greeks(x, m, rf, dates))
-    out.update({f"factor_{k}": v for k, v in run.four_factor(d, x, first).items() if k in ("alpha", "alpha_t")})
-    size = {c: sharpe(np.asarray(round2.blend(d, first, last, capital=c)[0], float) - rf) for c in ACCOUNTS}
-    out.update(sharpe_by_account={f"{c:.0e}": v for c, v in size.items()}, rolling_sharpe=rolling(x, rf, dates))
+    m_, years = Arrays(d.market), float((dates[-1] - before).astype(int)) / 365.25
+    spec = json.loads((run.OUT / "search.json").read_text())["chosen"]
+    days, order, count = run.rule_orders(d, spec, first, last)
+    old = [[(t, o[:min(int(c), 80)].tolist()) for t, o, c in zip(days, order.cpu(), count.cpu())]]
+    r, r1 = replay(m_, d.dates, round2.books(d, first, last), last, 50, 100), replay(m_, d.dates, old, last, 20, 60)
+    out = {}
+    for name, y, book in (("round 2", x, r), ("round 1", r1.daily, r1)):
+        f = run.four_factor(d, y, first)
+        out[name] = dict(start=str(before), end=str(dates[-1]), years=years, **risk(y, m, rf, dates, before), **trades(book, d, first, years),
+                         greeks=greeks(y, m, rf, dates), factor_alpha=f["alpha"], factor_alpha_t=f["alpha_t"], rolling_sharpe=rolling(y, rf, dates))
+    out["round 2"]["largest_gap_between_simulators"] = float(np.abs(x - r.daily).max())
+    out["round 2"]["sharpe_by_account"] = {f"{c:.0e}": sharpe(np.asarray(round2.blend(d, first, last, capital=c)[0], float) - rf) for c in ACCOUNTS}
+    if dates[0] >= np.datetime64("2011-07-01"):                    # the very first strategy, from its saved daily returns
+        c = np.load(run.OUT / "original_curves.npz")
+        y = c["v8|point-in-time|net"][np.isin(c["dates"].astype("datetime64[D]"), dates)]
+        out["original"] = risk(y, m, rf, dates, before)
     round2.composite = real
     return out
 
@@ -139,6 +149,9 @@ if __name__ == "__main__":
     data = prepare.load(device)
     out["2011 to 2026"], out["last five years"] = sheet(data, round2.DESIGN), sheet(data, FIVE_YEARS)
     run.save("tearsheet", out)
-    for key in out["2011 to 2026"]:
-        if key != "rolling_sharpe":
-            print(f"{key:<32}", *(f"{v[key]:>16.4f}" if isinstance(v[key], float) else f"{v[key]!s:>16}" for v in out.values()))
+    pages = [(w[:12], k, v) for w, page in out.items() for k, v in page.items()]
+    print(f"{'':<22}", *(f"{w:>13}" for w, _, _ in pages))
+    print(f"{'':<22}", *(f"{k:>13}" for _, k, _ in pages))
+    for key in out["2011 to 2026"]["round 2"]:
+        if isinstance(out["2011 to 2026"]["round 2"][key], (int, float)):
+            print(f"{key:<22}", *(f"{v[key]:>13.4g}" if key in v else f"{'':>13}" for _, _, v in pages))

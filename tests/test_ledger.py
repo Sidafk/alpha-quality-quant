@@ -47,6 +47,18 @@ def test_order_log_explains_the_cash():
     assert sum(kind == -1 for _, _, _, kind, _, _ in r.orders) == len(r.trades)
 
 
+def test_whole_shares():
+    m, days, dates = Arrays(market()), list(range(5, 400, 5)), np.datetime64("2015-01-01") + np.arange(420)
+    book = [(t, o.tolist()) for t, o in zip(days, orders(420, 40, days))]
+    run = lambda prices: replay(m, dates, [book], 419, 6, 12, capital=1e5, prices=prices)
+    prices = np.random.default_rng(3).uniform(500, 40000, (420, 40))
+    bought = [((value - cost) * 1e5 / prices[day, i], prices[day - 1, i]) for day, _, i, kind, value, cost in run(prices).orders if kind == 1]
+    shares, price = np.array(bought).T
+    assert len(shares) > 50 and np.abs(shares - shares.round()).max() < 1e-9 and shares.min() > 0.999
+    assert price.max() < 1.5 * 1e5 * np.cumprod(1 + run(prices).daily).max() / 6           # dear shares are passed over
+    assert np.abs(run(np.full((420, 40), 0.01)).daily - run(None).daily).max() < 1e-5      # tiny shares are like fractions
+
+
 def test_losses_offset_gains_as_the_law_allows():
     assert owed(100, 100) == (pytest.approx(100 * SHORT + 100 * LONG), 0, 0)
     assert owed(-60, 100) == (pytest.approx(40 * LONG), 0, 0)          # short losses offset long gains

@@ -106,10 +106,12 @@ time: dividends quoted as percentages, a parallel market for electronic shares, 
 other price limits.
 
 **Second simulator** (`alphaquality/ledger.py`). It follows every purchase to its sale in plain Python and shares only the
-cost rates with the engine. It adds short-term and long-term gains tax, account sizes, and the gain of every single stock.
+cost rates with the engine. It adds short-term and long-term gains tax, account sizes, whole shares at real prices, a log of every
+order, and the gain of every single stock.
 
 **Checks.** One exam on years no design choice had seen, 200 synthetic markets, the deflated Sharpe ratio over 158 tries, the
-probability of backtest overfitting, and 13 stress tests (`research/stress.py`). The rules, everything tried and all
+probability of backtest overfitting, 13 stress tests (`research/stress.py`)
+and 10,000 random stock pickers that follow the same rules (`research/montecarlo.py`). The rules, everything tried and all
 deviations are in [PROTOCOL_ROUND2.md](PROTOCOL_ROUND2.md).
 
 ## References

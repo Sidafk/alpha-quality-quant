@@ -204,3 +204,11 @@ and are reported on their own without a pass mark.
 0.72, middle picker 0.39) or in 2011 to 2026 (0.89, best 0.65, middle 0.39). The first period counts for more, because the
 strategy was designed on the second. In the last five years alone 12% of the pickers were as good, so there luck cannot be
 ruled out. Numbers: `results/montecarlo_exam.json` and `results/montecarlo_design.json`.
+
+**Found afterwards: order sizes.** With Rs 1 crore, 32% of the orders of 1997 to 2011 were larger than a tenth of the stock's
+daily trading and 5% larger than a whole day's. The cost formula charges for this, but such orders may not fill at all. With
+Rs 10 lakh the shares are 5.5% and 0.1%, and the return is 28.8% a year instead of 27.1%, so the result does not rest on them.
+
+**Found afterwards: small accounts.** An earlier version of the README called Rs 25 lakh the practical minimum, from counting
+the shares that cost more than their slot. A replay with whole shares, which passes over shares that are too dear, puts it at
+about Rs 5 lakh, and at about Rs 1 lakh when trading once a month. Numbers: `results/accounts.json`.
